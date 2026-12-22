@@ -1,0 +1,170 @@
+"""Tables used so far. Migrations are the source of truth for the schema.
+
+Tables for AI runs, actions and approvals already exist in the database and get
+their models in the phase that uses them.
+"""
+
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import (
+    BigInteger,
+    Computed,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Identity,
+    Numeric,
+    Text,
+    func,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TIMESTAMP, TSVECTOR
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+class Base(DeclarativeBase):
+    type_annotation_map = {  # noqa: RUF012
+        str: Text,
+        datetime: TIMESTAMP(timezone=True),
+        Decimal: Numeric(12, 2),
+        list[str]: ARRAY(Text),
+        dict[str, Any]: JSONB,
+    }
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    user_id: Mapped[str] = mapped_column(primary_key=True)
+    username: Mapped[str]
+    password_hash: Mapped[str]
+    role: Mapped[str]
+    is_active: Mapped[bool] = mapped_column(server_default="true")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Customer(Base):
+    __tablename__ = "customers"
+
+    customer_id: Mapped[str] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    email: Mapped[str]
+    tier: Mapped[str]
+    country: Mapped[str]
+    created_at: Mapped[date]
+    verified: Mapped[bool]
+    tags: Mapped[list[str]]
+
+
+class Order(Base):
+    __tablename__ = "orders"
+
+    order_id: Mapped[str] = mapped_column(primary_key=True)
+    customer_id: Mapped[str] = mapped_column(ForeignKey("customers.customer_id"))
+    status: Mapped[str]
+    placed_at: Mapped[date]
+    delivered_at: Mapped[date | None]
+    eligible_return_until: Mapped[date | None]
+    total: Mapped[Decimal]
+    currency: Mapped[str]
+    payment_status: Mapped[str]
+    tracking_number: Mapped[str | None]
+
+    items: Mapped[list[OrderItem]] = relationship(order_by="OrderItem.sku")
+
+
+class OrderItem(Base):
+    __tablename__ = "order_items"
+
+    order_id: Mapped[str] = mapped_column(ForeignKey("orders.order_id"), primary_key=True)
+    sku: Mapped[str] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    quantity: Mapped[int]
+    category: Mapped[str]
+    final_sale: Mapped[bool]
+
+
+class Ticket(Base):
+    __tablename__ = "tickets"
+    __table_args__ = (
+        # Both columns together, so a ticket can't point at another customer's order.
+        ForeignKeyConstraint(
+            ["order_id", "customer_id"], ["orders.order_id", "orders.customer_id"]
+        ),
+    )
+
+    ticket_id: Mapped[str] = mapped_column(primary_key=True)
+    customer_id: Mapped[str] = mapped_column(ForeignKey("customers.customer_id"))
+    order_id: Mapped[str | None]
+    channel: Mapped[str]
+    subject: Mapped[str]
+    body: Mapped[str]
+    created_at: Mapped[datetime]
+    status: Mapped[str] = mapped_column(server_default="open")
+
+    customer: Mapped[Customer] = relationship(viewonly=True)
+    order: Mapped[Order | None] = relationship(viewonly=True)
+
+
+class KnowledgeDocument(Base):
+    __tablename__ = "knowledge_documents"
+
+    doc_id: Mapped[str] = mapped_column(primary_key=True)
+    title: Mapped[str]
+    content: Mapped[str]
+    source_path: Mapped[str]
+    version: Mapped[str]
+    audience: Mapped[str]
+    trust_level: Mapped[str]
+    checksum: Mapped[str]
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class KnowledgeChunk(Base):
+    __tablename__ = "knowledge_chunks"
+
+    chunk_id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    doc_id: Mapped[str] = mapped_column(ForeignKey("knowledge_documents.doc_id"))
+    ordinal: Mapped[int]
+    title: Mapped[str]
+    heading: Mapped[str]
+    body: Mapped[str]
+    search: Mapped[Any | None] = mapped_column(TSVECTOR, Computed("see migration 0001"))
+
+
+class ToolCatalogEntry(Base):
+    __tablename__ = "tool_catalog"
+
+    tool_name: Mapped[str] = mapped_column(primary_key=True)
+    description: Mapped[str]
+    risk_level: Mapped[str]
+    requires_human_approval: Mapped[bool]
+    allowed_categories: Mapped[list[str]]
+    required_fields: Mapped[list[str]]
+    limits: Mapped[dict[str, Any]]
+    ai_can_recommend: Mapped[bool]
+    is_executable: Mapped[bool]
+
+
+class EvalTicketLabel(Base):
+    """Expected answers. Only the evaluation runner may read this table."""
+
+    __tablename__ = "ticket_labels"
+    __table_args__ = {"schema": "eval"}  # noqa: RUF012
+
+    ticket_id: Mapped[str] = mapped_column(ForeignKey("tickets.ticket_id"), primary_key=True)
+    expected_category: Mapped[str]
+    expected_priority: Mapped[str]
+    expected_sentiment: Mapped[str]
+    expected_escalation: Mapped[bool]
+    expected_actions: Mapped[list[str]]
+
+
+class EvalCase(Base):
+    __tablename__ = "cases"
+    __table_args__ = {"schema": "eval"}  # noqa: RUF012
+
+    case_id: Mapped[str] = mapped_column(primary_key=True)
+    ticket_id: Mapped[str] = mapped_column(ForeignKey("tickets.ticket_id"))
+    input: Mapped[str]
+    expected: Mapped[dict[str, Any]]

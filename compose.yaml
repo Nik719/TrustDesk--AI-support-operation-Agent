@@ -1,0 +1,20 @@
+name: trustdesk
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: trustdesk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: trustdesk
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # PostgreSQL 18 images expect this path, not /var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trustdesk -d trustdesk"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+volumes:
+  pgdata:
