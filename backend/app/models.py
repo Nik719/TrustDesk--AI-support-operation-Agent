@@ -1,8 +1,4 @@
-"""Tables used so far. Migrations are the source of truth for the schema.
-
-Tables for drafts, actions and approvals already exist in the database and get
-their models in the phase that uses them.
-"""
+"""Tables used so far. Migrations are the source of truth for the schema."""
 
 import uuid
 from datetime import date, datetime
@@ -186,6 +182,87 @@ class TriageResult(Base):
     should_escalate: Mapped[bool]
     reason_summary: Mapped[str]
     rule_overrides: Mapped[list[Any]] = mapped_column(JSONB, server_default="[]")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Draft(Base):
+    __tablename__ = "drafts"
+
+    draft_id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=func.gen_random_uuid()
+    )
+    ticket_id: Mapped[str] = mapped_column(ForeignKey("tickets.ticket_id"))
+    run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agent_runs.run_id"), unique=True)
+    status: Mapped[str] = mapped_column(server_default="generated")
+    outcome: Mapped[str]
+    body: Mapped[str]
+    citations: Mapped[list[str]] = mapped_column(server_default="{}")
+    recommended_actions: Mapped[list[Any]] = mapped_column(JSONB, server_default="[]")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    run: Mapped[AgentRun] = relationship(viewonly=True)
+
+    @property
+    def blocked_actions(self) -> list[dict[str, Any]]:
+        return [call for call in self.run.tool_calls if call["decision"] == "blocked"]
+
+    @property
+    def warnings(self) -> list[str]:
+        """What the checks found, so the agent knows what to look at."""
+        results = self.run.guardrail_results
+        return [*results["input_flags"], *results["output_flags"]]
+
+
+class Approval(Base):
+    __tablename__ = "approvals"
+
+    approval_id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=func.gen_random_uuid()
+    )
+    action_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tool_actions.action_id"), unique=True)
+    reviewer_id: Mapped[str] = mapped_column(ForeignKey("users.user_id"))
+    decision: Mapped[str]
+    reason: Mapped[str]
+    payload_hash: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class ToolAction(Base):
+    __tablename__ = "tool_actions"
+
+    action_id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=func.gen_random_uuid()
+    )
+    ticket_id: Mapped[str] = mapped_column(ForeignKey("tickets.ticket_id"))
+    tool_name: Mapped[str] = mapped_column(ForeignKey("tool_catalog.tool_name"))
+    payload: Mapped[dict[str, Any]]
+    payload_hash: Mapped[str]
+    risk_level: Mapped[str]
+    requires_human_approval: Mapped[bool]
+    status: Mapped[str]
+    idempotency_key: Mapped[str] = mapped_column(unique=True)
+    business_key: Mapped[str]
+    requested_by: Mapped[str] = mapped_column(ForeignKey("users.user_id"))
+    source_run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("agent_runs.run_id"))
+    result: Mapped[dict[str, Any] | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    executed_at: Mapped[datetime | None]
+
+    approval: Mapped[Approval | None] = relationship()
+
+
+class ReplacementOrder(Base):
+    """The mock order system: what an execution creates."""
+
+    __tablename__ = "replacement_orders"
+    __table_args__ = (
+        ForeignKeyConstraint(["order_id", "sku"], ["order_items.order_id", "order_items.sku"]),
+    )
+
+    replacement_id: Mapped[str] = mapped_column(primary_key=True)
+    action_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tool_actions.action_id"), unique=True)
+    order_id: Mapped[str]
+    sku: Mapped[str]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 

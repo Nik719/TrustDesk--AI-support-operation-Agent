@@ -81,6 +81,55 @@ class TriageOut(Response):
     created_at: BusinessTime
 
 
+class RecommendedAction(Response):
+    tool_name: str
+    requires_human_approval: bool
+    executable: bool
+    reason: str
+
+
+class BlockedAction(Response):
+    tool_name: str
+    code: str
+
+
+class DraftOut(Response):
+    draft_id: uuid.UUID
+    ticket_id: str
+    status: str
+    outcome: Literal["answered", "refused", "escalated"]
+    body: str
+    citations: list[str]
+    recommended_actions: list[RecommendedAction]
+    blocked_actions: list[BlockedAction]
+    warnings: list[str]
+    run_id: uuid.UUID
+    created_at: BusinessTime
+
+
+class ApprovalOut(Response):
+    decision: Literal["approved", "rejected"]
+    reviewer_id: str
+    reason: str
+    created_at: BusinessTime
+
+
+class ActionOut(Response):
+    action_id: uuid.UUID
+    ticket_id: str
+    tool_name: str
+    payload: dict[str, Any]
+    risk_level: str
+    requires_human_approval: bool
+    status: str
+    requested_by: str
+    source_run_id: uuid.UUID | None
+    approval: ApprovalOut | None
+    result: dict[str, Any] | None
+    created_at: BusinessTime
+    executed_at: BusinessTime | None
+
+
 class PolicyFactsOut(Response):
     ticket_date: date
     final_sale: bool
@@ -94,6 +143,8 @@ class TicketDetail(TicketSummary):
     order: OrderOut | None
     policy_facts: PolicyFactsOut | None = None
     latest_triage: TriageOut | None = None
+    latest_draft: DraftOut | None = None
+    actions: list[ActionOut] = []
 
 
 class AgentRunOut(Response):
@@ -172,3 +223,14 @@ class IngestResponse(Response):
     ingested: int
     document_ids: list[str]
     quarantined_ids: list[str]
+
+
+class ActionIn(Request):
+    ticket_id: Text = Field(min_length=1, max_length=64)
+    tool_name: Text = Field(min_length=1, max_length=64)
+    payload: dict[str, Any]
+    source_run_id: uuid.UUID | None = None
+
+
+class DecisionIn(Request):
+    reason: Text = Field(min_length=3, max_length=500)

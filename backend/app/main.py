@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
-from app.api import auth, documents, runs, tickets
+from app.api import actions, auth, documents, runs, tickets
 from app.config import get_settings
 from app.db import SessionDep
 from app.errors import ApiError, install_error_handlers
@@ -26,7 +26,7 @@ def create_app() -> FastAPI:
         allow_origins=[settings.web_origin],
         allow_methods=["GET", "POST"],
         allow_headers=["Authorization", "Content-Type"],
-        expose_headers=["X-Request-ID"],
+        expose_headers=["X-Request-ID", actions.REPLAY_HEADER],
     )
     app.add_middleware(RequestLogMiddleware)
 
@@ -46,6 +46,7 @@ def create_app() -> FastAPI:
     api.include_router(documents.router)
     api.include_router(tickets.router)
     api.include_router(runs.router)
+    api.include_router(actions.router)
     app.include_router(api)
     return app
 

@@ -6,9 +6,19 @@ from sqlalchemy.orm import joinedload
 
 from app.db import SessionDep
 from app.llm.factory import LLMDep
-from app.models import Ticket, TriageResult
-from app.schemas import PolicyFactsOut, TicketDetail, TicketList, TicketStatus, TriageOut
+from app.models import Draft, Ticket, TriageResult
+from app.schemas import (
+    ActionOut,
+    DraftOut,
+    PolicyFactsOut,
+    TicketDetail,
+    TicketList,
+    TicketStatus,
+    TriageOut,
+)
 from app.security import CurrentUser, current_user
+from app.services.actions import ticket_actions
+from app.services.drafting import latest_draft, run_draft
 from app.services.triage import latest_triage, load_ticket, run_triage, ticket_facts
 
 router = APIRouter(prefix="/tickets", tags=["tickets"], dependencies=[Depends(current_user)])
@@ -43,6 +53,9 @@ def get_ticket(ticket_id: str, session: SessionDep) -> TicketDetail:
         detail.policy_facts = PolicyFactsOut.model_validate(facts)
     if triage := latest_triage(session, ticket_id):
         detail.latest_triage = TriageOut.model_validate(triage)
+    if draft := latest_draft(session, ticket_id):
+        detail.latest_draft = DraftOut.model_validate(draft)
+    detail.actions = [ActionOut.model_validate(a) for a in ticket_actions(session, ticket_id)]
     return detail
 
 
@@ -51,3 +64,8 @@ def triage_ticket(
     ticket_id: str, user: CurrentUser, session: SessionDep, llm: LLMDep
 ) -> TriageResult:
     return run_triage(session, llm, ticket_id, user.user_id)
+
+
+@router.post("/{ticket_id}/draft-reply", response_model=DraftOut)
+def draft_reply(ticket_id: str, user: CurrentUser, session: SessionDep, llm: LLMDep) -> Draft:
+    return run_draft(session, llm, ticket_id, user.user_id)

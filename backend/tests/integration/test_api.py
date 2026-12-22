@@ -20,7 +20,7 @@ def test_health_needs_no_login(client):
 
 def test_every_other_endpoint_needs_a_token(client):
     public = {f"{API}/health", f"{API}/auth/login"}
-    ids = {"ticket_id": "tkt_9001", "run_id": uuid.uuid4()}
+    ids = {"ticket_id": "tkt_9001", "run_id": uuid.uuid4(), "action_id": uuid.uuid4()}
     checked = 0
     for path, operations in client.app.openapi()["paths"].items():
         if path in public:
@@ -30,7 +30,7 @@ def test_every_other_endpoint_needs_a_token(client):
             assert response.status_code == 401, path
             assert response.json()["code"] == "UNAUTHENTICATED"
             checked += 1
-    assert checked >= 7
+    assert checked >= 13
 
 
 def test_login_and_me(client, login):
