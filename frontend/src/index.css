@@ -251,7 +251,11 @@ td .check { display: inline-flex; vertical-align: middle; align-items: center; g
 .pitch h2 { max-width: 17ch; font-size: clamp(2rem, 3.8vw, 3.4rem); line-height: 1.08; font-weight: 680; letter-spacing: -0.025em; }
 .pitch h2 span { display: block; color: var(--brand); }
 .pitch h2 + p { max-width: 44ch; font-size: 1.07rem; color: #c6d8dc; }
-.example { display: grid; gap: 12px; margin-top: 20px; color-scheme: light; }
+/* Always a light card. Fixed values, because the build resolves light-dark() at :root. */
+.example {
+  --text: #13262c; --sunken: #e4ecee; --ai: #1b55c4; --ai-bg: #eaf1fe;
+  display: grid; gap: 12px; margin-top: 20px;
+}
 .example > * { padding: 14px 18px; border-radius: 14px; }
 .example .asks { justify-self: start; background: #1b4552; border-bottom-left-radius: 4px; }
 .example .answers { display: grid; justify-items: start; justify-self: end; gap: 8px; max-width: 88%; color: var(--deep); background: #fff; border-bottom-right-radius: 4px; }
