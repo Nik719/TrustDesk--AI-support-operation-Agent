@@ -35,7 +35,7 @@ class GroqClient:
             raise to_llm_error(exc) from exc
         usage = result.usage
         return LLMResult(
-            parse(result.choices[0].message.content, schema),
+            parse(result.choices[0].message.content if result.choices else None, schema),
             usage.prompt_tokens if usage else None,
             usage.completion_tokens if usage else None,
         )

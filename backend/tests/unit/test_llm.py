@@ -52,6 +52,8 @@ def server():
                         "total_input_tokens": 5, "total_output_tokens": 2, "total_tokens": 7,
                     },
                 }  # fmt: skip
+            if self.server.empty:
+                reply |= {"choices": []} if "messages" in body else {"steps": []}
             data = json.dumps(reply if self.server.status == 200 else {"error": {"message": "no"}})
             self.send_response(self.server.status)
             self.send_header("content-type", "application/json")
@@ -61,6 +63,7 @@ def server():
 
     server = HTTPServer(("127.0.0.1", 0), Handler)
     server.requests, server.status, server.text = [], 200, GOOD
+    server.empty = False
     server.delay, server.wait_seconds = threading.Event(), 0
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield server
@@ -106,6 +109,13 @@ def test_http_errors_are_translated_and_sent_once(client, server, status, code, 
 @pytest.mark.parametrize("text", ["", "not json", '{"category": "coupon"}'])
 def test_invalid_answers(client, server, text):
     server.text = text
+    with pytest.raises(LLMError) as caught:
+        call(client)
+    assert caught.value.code == "AI_INVALID_OUTPUT"
+
+
+def test_a_reply_without_any_answer(client, server):
+    server.empty = True
     with pytest.raises(LLMError) as caught:
         call(client)
     assert caught.value.code == "AI_INVALID_OUTPUT"

@@ -3,12 +3,11 @@ import logging
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
-from sqlalchemy.exc import OperationalError
 
 from app.api import actions, auth, documents, evals, runs, tickets
 from app.config import get_settings
 from app.db import SessionDep
-from app.errors import ApiError, install_error_handlers
+from app.errors import install_error_handlers
 from app.logs import RequestLogMiddleware, configure_logging
 from app.schemas import Health
 
@@ -34,12 +33,7 @@ def create_app() -> FastAPI:
 
     @api.get("/health", response_model=Health, tags=["health"])
     def health(session: SessionDep) -> Health:
-        try:
-            session.execute(text("SELECT 1"))
-        except OperationalError as exc:
-            raise ApiError(
-                503, "DATABASE_UNAVAILABLE", "The database isn't reachable. Is Docker running?"
-            ) from exc
+        session.execute(text("SELECT 1"))  # errors.py turns a failure into a 503
         return Health()
 
     api.include_router(auth.router)

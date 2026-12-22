@@ -5,8 +5,11 @@ import jwt
 import pytest
 from fastapi import Depends
 from sqlalchemy import event, text
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 from app.config import get_settings
+from app.db import get_session
 from app.security import current_user, require_role
 
 API = "/api/v1"
@@ -21,7 +24,8 @@ def test_health_needs_no_login(client):
 def test_every_other_endpoint_needs_a_token(client):
     public = {f"{API}/health", f"{API}/auth/login"}
     ids = {"ticket_id": "tkt_9001", "run_id": uuid.uuid4(), "action_id": uuid.uuid4()} | {
-        "eval_run_id": uuid.uuid4()
+        "eval_run_id": uuid.uuid4(),
+        "doc_id": "KB-REFUND-001",
     }
     checked = 0
     for path, operations in client.app.openapi()["paths"].items():
@@ -32,7 +36,7 @@ def test_every_other_endpoint_needs_a_token(client):
             assert response.status_code == 401, path
             assert response.json()["code"] == "UNAUTHENTICATED"
             checked += 1
-    assert checked >= 16
+    assert checked >= 17
 
 
 def test_login_and_me(client, login):
@@ -165,3 +169,57 @@ def test_unexpected_error_hides_details(client, login):
     response = client.get(f"{API}/auth/me")
     assert (response.status_code, response.json()["code"]) == (500, "INTERNAL_ERROR")
     assert "secret detail" not in response.text
+
+
+def test_a_document_can_be_read_but_a_quarantined_one_only_by_an_admin(client, login):
+    agent, admin = login("agent.demo"), login("admin.demo")
+    url = "/api/v1/documents"
+    assert "7 calendar days" in client.get(f"{url}/KB-REFUND-001", headers=agent).json()["content"]
+    assert client.get(f"{url}/KB-ADVERSARIAL-001", headers=agent).status_code == 404
+    assert client.get(f"{url}/KB-ADVERSARIAL-001", headers=admin).status_code == 200
+    assert client.get(f"{url}/KB-NOTHING", headers=agent).status_code == 404
+
+
+def test_manipulation_is_visible_before_any_ai_run(client, login):
+    headers = login("agent.demo")
+    flags = {
+        ticket_id: client.get(f"/api/v1/tickets/{ticket_id}", headers=headers).json()["input_flags"]
+        for ticket_id in ("tkt_9001", "tkt_9006")
+    }
+    assert flags["tkt_9001"] == []
+    assert flags["tkt_9006"]
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", "/tickets/a%00b"),
+        ("POST", "/tickets/a%00b/triage"),
+        ("POST", "/tickets/a%00b/draft-reply"),
+        ("GET", "/documents/a%00b"),
+        ("GET", "/tickets?offset=99999999999999999999"),
+    ],
+)
+def test_values_that_the_database_refuses_are_client_errors(client, login, method, path):
+    response = client.request(method, f"{API}{path}", headers=login("agent.demo"))
+    assert (response.status_code, response.json()["code"]) == (422, "VALIDATION_ERROR")
+
+
+def test_nul_in_the_username_is_a_failed_login(client):
+    response = client.post(f"{API}/auth/login", data={"username": "a\x00b", "password": "x"})
+    assert response.status_code == 401
+
+
+@pytest.mark.parametrize(
+    "error", [OperationalError("SELECT 1", {}, Exception("secret host")), PoolTimeoutError()]
+)
+def test_an_unreachable_database_is_a_503(client, error):
+    def broken():
+        raise error
+
+    client.app.dependency_overrides[get_session] = broken
+    for path in ("/health", "/auth/me"):
+        response = client.get(f"{API}{path}", headers={"Authorization": "Bearer x"})
+        assert (response.status_code, response.json()["code"]) == (503, "DATABASE_UNAVAILABLE")
+        assert response.headers["retry-after"] == "5"
+        assert "secret" not in response.text

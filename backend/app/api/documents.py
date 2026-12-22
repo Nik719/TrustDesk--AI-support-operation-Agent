@@ -4,7 +4,15 @@ from fastapi import APIRouter, Depends, Query
 
 from app.db import SessionDep
 from app.errors import ApiError
-from app.schemas import IngestRequest, IngestResponse, SearchResponse, SearchResult
+from app.models import KnowledgeDocument
+from app.schemas import (
+    DocumentOut,
+    IngestRequest,
+    IngestResponse,
+    SearchResponse,
+    SearchResult,
+    Text,
+)
 from app.security import CurrentUser, require_role
 from app.services.loader import ParsedDocument, save_document, split_sections
 from app.services.retrieval import search_documents
@@ -38,6 +46,15 @@ def search(
             for document in found
         ],
     )
+
+
+@router.get("/{doc_id}", response_model=DocumentOut)
+def get_document(doc_id: Text, user: CurrentUser, session: SessionDep) -> KnowledgeDocument:
+    document = session.get(KnowledgeDocument, doc_id)
+    # The same answer for a hidden document, so nobody learns that it exists.
+    if document is None or (document.trust_level != "trusted" and user.role != "admin"):
+        raise ApiError(404, "NOT_FOUND", "This document doesn't exist.")
+    return document
 
 
 @router.post(

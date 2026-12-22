@@ -10,6 +10,9 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validat
 from app.config import BUSINESS_TZ
 
 TicketStatus = Literal["open", "triaged", "drafted", "escalated", "resolved"]
+ActionStatus = Literal[
+    "requested", "approval_required", "approved", "rejected", "executed", "failed", "cancelled"
+]
 BusinessTime = Annotated[datetime, AfterValidator(lambda value: value.astimezone(BUSINESS_TZ))]
 
 
@@ -121,7 +124,7 @@ class ActionOut(Response):
     payload: dict[str, Any]
     risk_level: str
     requires_human_approval: bool
-    status: str
+    status: ActionStatus
     requested_by: str
     source_run_id: uuid.UUID | None
     approval: ApprovalOut | None
@@ -171,6 +174,8 @@ class PolicyFactsOut(Response):
 class TicketDetail(TicketSummary):
     body: str
     order: OrderOut | None
+    # Rules that found a manipulation attempt. The agent sees this before any AI run.
+    input_flags: list[str] = []
     policy_facts: PolicyFactsOut | None = None
     latest_triage: TriageOut | None = None
     latest_draft: DraftOut | None = None
@@ -198,6 +203,14 @@ class AgentRunOut(Response):
 class TicketList(Response):
     items: list[TicketSummary]
     total: int
+
+
+class DocumentOut(Response):
+    doc_id: str
+    title: str
+    version: str
+    trust_level: str
+    content: str
 
 
 class SearchResult(Response):

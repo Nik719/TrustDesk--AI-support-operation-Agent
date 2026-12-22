@@ -14,6 +14,8 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 @router.post("/login", response_model=Token)
 def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], session: SessionDep) -> Token:
+    if "\x00" in form.username:  # PostgreSQL refuses this character
+        raise unauthenticated("Wrong username or password.")
     user = session.scalar(select(User).where(User.username == form.username))
     if not check_login(user, form.password) or user is None:
         raise unauthenticated("Wrong username or password.")

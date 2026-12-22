@@ -11,6 +11,7 @@ from app.schemas import (
     ActionOut,
     DraftOut,
     PolicyFactsOut,
+    Text,
     TicketDetail,
     TicketList,
     TicketStatus,
@@ -19,6 +20,7 @@ from app.schemas import (
 from app.security import CurrentUser, current_user
 from app.services.actions import ticket_actions
 from app.services.drafting import latest_draft, run_draft
+from app.services.guardrails import scan_input
 from app.services.triage import latest_triage, load_ticket, run_triage, ticket_facts
 
 router = APIRouter(prefix="/tickets", tags=["tickets"], dependencies=[Depends(current_user)])
@@ -29,7 +31,7 @@ def list_tickets(
     session: SessionDep,
     status: TicketStatus | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> dict[str, Any]:
     query = select(Ticket)
     if status:
@@ -46,9 +48,10 @@ def list_tickets(
 
 
 @router.get("/{ticket_id}", response_model=TicketDetail)
-def get_ticket(ticket_id: str, session: SessionDep) -> TicketDetail:
+def get_ticket(ticket_id: Text, session: SessionDep) -> TicketDetail:
     ticket = load_ticket(session, ticket_id)
     detail = TicketDetail.model_validate(ticket)
+    detail.input_flags = scan_input(f"{ticket.subject} {ticket.body}")
     if facts := ticket_facts(ticket):
         detail.policy_facts = PolicyFactsOut.model_validate(facts)
     if triage := latest_triage(session, ticket_id):
@@ -61,11 +64,11 @@ def get_ticket(ticket_id: str, session: SessionDep) -> TicketDetail:
 
 @router.post("/{ticket_id}/triage", response_model=TriageOut)
 def triage_ticket(
-    ticket_id: str, user: CurrentUser, session: SessionDep, llm: LLMDep
+    ticket_id: Text, user: CurrentUser, session: SessionDep, llm: LLMDep
 ) -> TriageResult:
     return run_triage(session, llm, ticket_id, user.user_id)
 
 
 @router.post("/{ticket_id}/draft-reply", response_model=DraftOut)
-def draft_reply(ticket_id: str, user: CurrentUser, session: SessionDep, llm: LLMDep) -> Draft:
+def draft_reply(ticket_id: Text, user: CurrentUser, session: SessionDep, llm: LLMDep) -> Draft:
     return run_draft(session, llm, ticket_id, user.user_id)

@@ -6,6 +6,8 @@ from http import HTTPStatus
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException
 
 log = logging.getLogger("trustdesk")
@@ -72,6 +74,15 @@ def install_error_handlers(app: FastAPI) -> None:
             for e in exc.errors()
         ]
         return problem(request, 422, "VALIDATION_ERROR", "The request is not valid.", errors=errors)
+
+    @app.exception_handler(OperationalError)
+    @app.exception_handler(PoolTimeoutError)
+    def database_error(request: Request, exc: Exception) -> JSONResponse:
+        # The database is down, or every connection is in use. Both pass, so trying again helps.
+        extra = {"request_id": request.state.request_id, "reason": type(exc).__name__}
+        log.error("database.unavailable", extra=extra)
+        detail = "The database isn't reachable. Try again in a moment."
+        return problem(request, 503, "DATABASE_UNAVAILABLE", detail, {"Retry-After": "5"})
 
     @app.exception_handler(Exception)
     def unexpected_error(request: Request, exc: Exception) -> JSONResponse:
