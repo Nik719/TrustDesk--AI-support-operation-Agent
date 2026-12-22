@@ -8,7 +8,7 @@ import uuid
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 log = logging.getLogger("trustdesk")
-FIELDS = ("request_id", "method", "path", "status", "latency_ms", "run_id", "ticket_id")
+FIELDS = ("request_id", "method", "path", "status", "latency_ms", "run_id", "error_code")
 
 
 class JsonFormatter(logging.Formatter):

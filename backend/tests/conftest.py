@@ -18,6 +18,7 @@ development_url = make_url(get_settings().database_url)
 test_url = development_url.set(database=f"{development_url.database}_test")
 os.environ["DATABASE_URL"] = test_url.render_as_string(hide_password=False)
 os.environ["DEMO_PASSWORD"] = PASSWORD
+os.environ["LLM_PROVIDER"] = "mock"  # tests never use a real key or quota
 get_settings.cache_clear()
 
 

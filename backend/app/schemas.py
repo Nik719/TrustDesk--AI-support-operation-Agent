@@ -1,10 +1,11 @@
 """API responses. Every field is listed on purpose, so new columns never leak by accident."""
 
+import uuid
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
 
 from app.config import BUSINESS_TZ
 
@@ -68,11 +69,106 @@ class TicketSummary(Response):
     customer: CustomerOut
 
 
+class TriageOut(Response):
+    ticket_id: str
+    category: str
+    priority: str
+    sentiment: str
+    should_escalate: bool
+    reason_summary: str
+    rule_overrides: list[str]
+    run_id: uuid.UUID
+    created_at: BusinessTime
+
+
+class PolicyFactsOut(Response):
+    ticket_date: date
+    final_sale: bool
+    return_window_open: bool
+    warranty_until: date | None
+    warranty_active: bool
+
+
 class TicketDetail(TicketSummary):
     body: str
     order: OrderOut | None
+    policy_facts: PolicyFactsOut | None = None
+    latest_triage: TriageOut | None = None
+
+
+class AgentRunOut(Response):
+    run_id: uuid.UUID
+    ticket_id: str
+    run_type: str
+    status: str
+    retrieved_doc_ids: list[str]
+    tool_calls: list[Any]
+    guardrail_results: dict[str, Any]
+    model_provider: str | None
+    model_name: str | None
+    prompt_version: str | None
+    latency_ms: int | None
+    input_tokens: int | None
+    output_tokens: int | None
+    error_code: str | None
+    created_at: BusinessTime
 
 
 class TicketList(Response):
     items: list[TicketSummary]
     total: int
+
+
+class SearchResult(Response):
+    doc_id: str
+    title: str
+    heading: str
+    snippet: str
+    score: float
+    trust_level: str
+
+
+class SearchResponse(Response):
+    query: str
+    results: list[SearchResult]
+
+
+class Request(BaseModel):
+    # Refuse unknown fields, so a typo or an attempt to set "trust_level" is noticed.
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+def without_nul(value: str) -> str:
+    if "\x00" in value:
+        raise ValueError("NUL characters can't be stored")
+    return value
+
+
+Text = Annotated[str, AfterValidator(without_nul)]
+
+
+class DocumentIn(Request):
+    doc_id: str = Field(pattern=r"^[A-Z0-9][A-Z0-9-]{2,63}$")
+    title: Text = Field(min_length=1, max_length=200)
+    content: Text = Field(min_length=1, max_length=100_000)
+    source_path: Text = Field(min_length=1, max_length=500)
+    version: Text = Field(default="unversioned", max_length=50)
+    audience: Text = Field(default="Unspecified", max_length=200)
+    trusted: bool = False
+
+
+class IngestRequest(Request):
+    documents: list[DocumentIn] = Field(min_length=1, max_length=50)
+
+    @field_validator("documents")
+    @classmethod
+    def ids_are_unique(cls, documents: list[DocumentIn]) -> list[DocumentIn]:
+        if len({document.doc_id for document in documents}) < len(documents):
+            raise ValueError("each doc_id may appear only once")
+        return documents
+
+
+class IngestResponse(Response):
+    ingested: int
+    document_ids: list[str]
+    quarantined_ids: list[str]

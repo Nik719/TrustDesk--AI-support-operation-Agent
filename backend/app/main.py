@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
-from app.api import auth, tickets
+from app.api import auth, documents, runs, tickets
 from app.config import get_settings
 from app.db import SessionDep
 from app.errors import ApiError, install_error_handlers
@@ -43,7 +43,9 @@ def create_app() -> FastAPI:
         return Health()
 
     api.include_router(auth.router)
+    api.include_router(documents.router)
     api.include_router(tickets.router)
+    api.include_router(runs.router)
     app.include_router(api)
     return app
 

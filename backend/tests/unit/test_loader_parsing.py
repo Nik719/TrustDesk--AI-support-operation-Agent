@@ -2,7 +2,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.config import DATA_DIR
-from app.services.loader import CustomerRow, parse_document
+from app.services.loader import CustomerRow, parse_document, split_sections
 
 DOCUMENT = """# A Policy
 
@@ -48,6 +48,15 @@ def test_adversarial_document_is_quarantined():
 def test_document_without_id_is_rejected():
     with pytest.raises(ValueError, match="Doc ID"):
         parse_document("# Title\n\n## Section\n\nText", "x.md")
+
+
+def test_document_without_headings_becomes_one_section():
+    assert split_sections("Just text.\n", "Title") == [("Title", "Just text.")]
+
+
+def test_text_before_the_first_heading_is_kept():
+    text = "# Title\nVersion: 1\n\nIntro.\n\n## Rules\n\nBe kind."
+    assert split_sections(text, "Title") == [("Title", "Intro."), ("Rules", "Be kind.")]
 
 
 def test_unknown_field_is_rejected():

@@ -5,10 +5,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import joinedload
 
 from app.db import SessionDep
-from app.errors import ApiError
-from app.models import Order, Ticket
-from app.schemas import TicketDetail, TicketList, TicketStatus
-from app.security import current_user
+from app.llm.factory import LLMDep
+from app.models import Ticket, TriageResult
+from app.schemas import PolicyFactsOut, TicketDetail, TicketList, TicketStatus, TriageOut
+from app.security import CurrentUser, current_user
+from app.services.triage import latest_triage, load_ticket, run_triage, ticket_facts
 
 router = APIRouter(prefix="/tickets", tags=["tickets"], dependencies=[Depends(current_user)])
 
@@ -35,12 +36,18 @@ def list_tickets(
 
 
 @router.get("/{ticket_id}", response_model=TicketDetail)
-def get_ticket(ticket_id: str, session: SessionDep) -> Ticket:
-    ticket = session.scalar(
-        select(Ticket)
-        .where(Ticket.ticket_id == ticket_id)
-        .options(joinedload(Ticket.customer), joinedload(Ticket.order).selectinload(Order.items))
-    )
-    if ticket is None:
-        raise ApiError(404, "NOT_FOUND", "This ticket doesn't exist.")
-    return ticket
+def get_ticket(ticket_id: str, session: SessionDep) -> TicketDetail:
+    ticket = load_ticket(session, ticket_id)
+    detail = TicketDetail.model_validate(ticket)
+    if facts := ticket_facts(ticket):
+        detail.policy_facts = PolicyFactsOut.model_validate(facts)
+    if triage := latest_triage(session, ticket_id):
+        detail.latest_triage = TriageOut.model_validate(triage)
+    return detail
+
+
+@router.post("/{ticket_id}/triage", response_model=TriageOut)
+def triage_ticket(
+    ticket_id: str, user: CurrentUser, session: SessionDep, llm: LLMDep
+) -> TriageResult:
+    return run_triage(session, llm, ticket_id, user.user_id)

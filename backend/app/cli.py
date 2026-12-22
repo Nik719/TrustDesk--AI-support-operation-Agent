@@ -40,16 +40,37 @@ def seed() -> None:
         print(f"{table:24}{count:>4}")
 
 
+def llm_check() -> None:
+    """Classify one invented message, to prove that the key and the model work."""
+    from app.config import get_settings
+    from app.llm.base import LLMError, generate_with_retry
+    from app.llm.factory import get_llm
+    from app.services.triage import SYSTEM_PROMPT, TriageOutput
+
+    llm = get_llm()
+    print(f"Provider: {get_settings().llm_provider}, model: {llm.model}")
+    message = "<ticket>My new kettle leaks and I want to send it back.</ticket>"
+    try:
+        result = generate_with_retry(llm, system=SYSTEM_PROMPT, user=message, schema=TriageOutput)
+    except LLMError as error:
+        raise SystemExit(f"Failed: {error.code}. {error}") from None
+    print(f"Tokens: {result.input_tokens} in, {result.output_tokens} out")
+    print(result.value.model_dump_json(indent=2))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("init-env", help="create .env with random secrets")
     commands.add_parser("seed", help="load the starter pack and demo users")
+    commands.add_parser("llm-check", help="send one test message to the configured model")
     match parser.parse_args().command:
         case "init-env":
             init_env()
         case "seed":
             seed()
+        case "llm-check":
+            llm_check()
 
 
 if __name__ == "__main__":

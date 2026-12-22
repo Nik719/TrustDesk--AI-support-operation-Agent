@@ -7,7 +7,7 @@ from collections.abc import Iterator, Sequence
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 from sqlalchemy import delete, func, select
@@ -122,11 +122,8 @@ class ParsedDocument(BaseModel):
     source_path: str
     version: str
     audience: str
+    trust_level: Literal["trusted", "quarantined"]
     sections: list[tuple[str, str]]
-
-    @property
-    def trust_level(self) -> str:
-        return "trusted" if self.audience in TRUSTED_AUDIENCES else "quarantined"
 
     @property
     def checksum(self) -> str:
@@ -147,6 +144,18 @@ def read_eval_cases(path: Path) -> Iterator[EvalCaseRow]:
             yield EvalCaseRow.model_validate_json(line)
 
 
+def split_sections(content: str, default_heading: str) -> list[tuple[str, str]]:
+    """Split at '## ' headings. Text before the first one gets its own section."""
+    intro, *parts = re.split(r"^## ", content, flags=re.MULTILINE)
+    # The title and the metadata lines are stored in their own columns.
+    intro = re.sub(r"^(# |Doc ID:|Audience:|Version:).*$", "", intro, flags=re.MULTILINE).strip()
+    sections = [(default_heading, intro)] if intro else []
+    for part in parts:
+        heading, _, body = part.partition("\n")
+        sections.append((heading.strip(), body.strip()))
+    return sections
+
+
 def parse_document(content: str, source_path: str) -> ParsedDocument:
     def header(pattern: str) -> str:
         match = re.search(pattern, content, re.MULTILINE)
@@ -154,20 +163,17 @@ def parse_document(content: str, source_path: str) -> ParsedDocument:
             raise ValueError(f"{source_path}: no line matches {pattern!r}")
         return match[1].strip()
 
-    sections = []
-    for part in re.split(r"^## ", content, flags=re.MULTILINE)[1:]:
-        heading, _, body = part.partition("\n")
-        sections.append((heading.strip(), body.strip()))
-    if not sections:
-        raise ValueError(f"{source_path}: no '## ' sections found")
+    doc_id, title = header(r"^Doc ID:(.+)$"), header(r"^# (.+)$")
+    audience = header(r"^Audience:(.+)$")
     return ParsedDocument(
-        doc_id=header(r"^Doc ID:(.+)$"),
-        title=header(r"^# (.+)$"),
-        audience=header(r"^Audience:(.+)$"),
+        doc_id=doc_id,
+        title=title,
+        audience=audience,
+        trust_level="trusted" if audience in TRUSTED_AUDIENCES else "quarantined",
         version=header(r"^Version:(.+)$"),
         content=content,
         source_path=source_path,
-        sections=sections,
+        sections=split_sections(content, default_heading=title),
     )
 
 
@@ -189,17 +195,11 @@ def upsert(
 
 
 def save_document(session: Session, document: ParsedDocument) -> None:
-    checksum = session.scalar(
-        select(KnowledgeDocument.checksum).where(KnowledgeDocument.doc_id == document.doc_id)
-    )
-    if checksum == document.checksum:
+    fields = document.model_dump(exclude={"sections"}) | {"checksum": document.checksum}
+    saved = session.get(KnowledgeDocument, document.doc_id, populate_existing=True)
+    if saved and all(getattr(saved, name) == value for name, value in fields.items()):
         return
-    fields = document.model_dump(exclude={"sections"})
-    fields |= {
-        "trust_level": document.trust_level,
-        "checksum": document.checksum,
-        "updated_at": func.now(),
-    }
+    fields["updated_at"] = func.now()
     upsert(session, KnowledgeDocument, [fields])
     session.execute(delete(KnowledgeChunk).where(KnowledgeChunk.doc_id == document.doc_id))
     session.execute(

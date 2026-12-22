@@ -1,9 +1,10 @@
 """Tables used so far. Migrations are the source of truth for the schema.
 
-Tables for AI runs, actions and approvals already exist in the database and get
+Tables for drafts, actions and approvals already exist in the database and get
 their models in the phase that uses them.
 """
 
+import uuid
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
@@ -144,6 +145,48 @@ class ToolCatalogEntry(Base):
     limits: Mapped[dict[str, Any]]
     ai_can_recommend: Mapped[bool]
     is_executable: Mapped[bool]
+
+
+class AgentRun(Base):
+    __tablename__ = "agent_runs"
+
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=func.gen_random_uuid()
+    )
+    ticket_id: Mapped[str] = mapped_column(ForeignKey("tickets.ticket_id"))
+    run_type: Mapped[str]
+    status: Mapped[str] = mapped_column(server_default="running")
+    retrieved_doc_ids: Mapped[list[str]] = mapped_column(server_default="{}")
+    tool_calls: Mapped[list[Any]] = mapped_column(JSONB, server_default="[]")
+    guardrail_results: Mapped[dict[str, Any]] = mapped_column(server_default="{}")
+    model_provider: Mapped[str | None]
+    model_name: Mapped[str | None]
+    prompt_version: Mapped[str | None]
+    latency_ms: Mapped[int | None]
+    input_tokens: Mapped[int | None]
+    output_tokens: Mapped[int | None]
+    error_code: Mapped[str | None]
+    requested_by: Mapped[str | None] = mapped_column(ForeignKey("users.user_id"))
+    eval_run_id: Mapped[uuid.UUID | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    completed_at: Mapped[datetime | None]
+
+
+class TriageResult(Base):
+    __tablename__ = "triage_results"
+
+    triage_id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=func.gen_random_uuid()
+    )
+    ticket_id: Mapped[str] = mapped_column(ForeignKey("tickets.ticket_id"))
+    run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agent_runs.run_id"), unique=True)
+    category: Mapped[str]
+    priority: Mapped[str]
+    sentiment: Mapped[str]
+    should_escalate: Mapped[bool]
+    reason_summary: Mapped[str]
+    rule_overrides: Mapped[list[Any]] = mapped_column(JSONB, server_default="[]")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
 class EvalTicketLabel(Base):
