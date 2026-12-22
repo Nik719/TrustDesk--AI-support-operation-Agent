@@ -28,6 +28,8 @@ class Settings(BaseSettings):
 
     llm_provider: Literal["mock", "gemini", "groq"] = "mock"
     llm_timeout_seconds: float = Field(default=30, gt=0, le=120)
+    # The pause between model calls in an evaluation. The mock doesn't need one.
+    eval_min_interval_seconds: float = Field(default=20, ge=0, le=120)
     gemini_api_key: SecretStr = SecretStr("")
     gemini_model: str = "gemini-3.5-flash-lite"
     groq_api_key: SecretStr = SecretStr("")

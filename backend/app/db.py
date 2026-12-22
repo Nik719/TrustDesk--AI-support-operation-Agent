@@ -29,4 +29,5 @@ def get_session() -> Iterator[Session]:
         yield session
 
 
+SessionsDep = Annotated[sessionmaker[Session], Depends(session_factory)]
 SessionDep = Annotated[Session, Depends(get_session)]

@@ -3,6 +3,7 @@
 The model proposes a reply and actions. The checks and the tool gate decide what the agent sees.
 """
 
+import uuid
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal
 
@@ -11,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
 from app.llm.base import LLMClient, generate_with_retry
-from app.models import AgentRun, Draft, KnowledgeDocument, Ticket, ToolCatalogEntry
+from app.models import AgentRun, Draft, KnowledgeDocument, Ticket, ToolCatalogEntry, TriageResult
 from app.services.guardrails import (
     forbidden_output,
     has_promise_wording,
@@ -172,7 +173,8 @@ def trusted_ids(session: Session, doc_ids: list[str]) -> list[str]:
 def latest_draft(session: Session, ticket_id: str) -> Draft | None:
     return session.scalar(
         select(Draft)
-        .where(Draft.ticket_id == ticket_id)
+        .join(Draft.run)
+        .where(Draft.ticket_id == ticket_id, AgentRun.eval_run_id.is_(None))
         .options(joinedload(Draft.run))
         .order_by(Draft.created_at.desc(), Draft.draft_id)
         .limit(1)
@@ -202,9 +204,20 @@ def model_prompt(
     return build_prompt(ticket, facts, documents, task="Write the reply.", extra_facts=extra)
 
 
-def run_draft(session: Session, llm: LLMClient, ticket_id: str, user_id: str) -> Draft:
+def run_draft(
+    session: Session,
+    llm: LLMClient,
+    ticket_id: str,
+    user_id: str | None,
+    *,
+    triage: TriageResult | None = None,
+    eval_run_id: uuid.UUID | None = None,
+) -> Draft:
+    """With eval_run_id the draft is only measured, and the ticket keeps its status."""
     ticket = load_ticket(session, ticket_id)
-    triage = latest_triage(session, ticket_id) or run_triage(session, llm, ticket_id, user_id)
+    triage = triage or latest_triage(session, ticket_id)
+    if triage is None:
+        triage = run_triage(session, llm, ticket_id, user_id)
     triage_run = session.get_one(AgentRun, triage.run_id)
     category, needs_human = triage.category, triage.should_escalate
 
@@ -237,6 +250,7 @@ def run_draft(session: Session, llm: LLMClient, ticket_id: str, user_id: str) ->
         model_name=None if prepared else llm.model,
         prompt_version=FIXED_REPLY_VERSION if prepared else PROMPT_VERSION,
         requested_by=user_id,
+        eval_run_id=eval_run_id,
     ) as (run, finish):
         if prepared:
             reply = prepared
@@ -266,7 +280,9 @@ def run_draft(session: Session, llm: LLMClient, ticket_id: str, user_id: str) ->
         }
         status = "completed" if reply.outcome == "answered" else reply.outcome
         finish(status)
-        if reply.outcome != "answered" and ticket.status != "resolved":
+        if eval_run_id:
+            pass
+        elif reply.outcome != "answered" and ticket.status != "resolved":
             ticket.status = "escalated"
         elif ticket.status in {"open", "triaged"}:
             ticket.status = "drafted"

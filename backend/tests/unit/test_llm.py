@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from app.config import Settings
 from app.llm import base
-from app.llm.base import LLMError, LLMResult, generate_with_retry
+from app.llm.base import LLMError, LLMResult, generate_with_retry, to_llm_error
 from app.llm.gemini import GeminiClient
 from app.llm.groq import GroqClient
 from app.services.triage import TriageOutput
@@ -90,6 +90,8 @@ def test_adapter_returns_the_parsed_answer(client, server):
     [
         (429, "AI_RATE_LIMITED", False),
         (401, "AI_PROVIDER_ERROR", False),
+        (400, "AI_PROVIDER_ERROR", True),
+        (422, "AI_PROVIDER_ERROR", True),
         (500, "AI_PROVIDER_ERROR", True),
     ],
 )
@@ -162,3 +164,24 @@ def test_provider_without_a_key_stops_at_startup(monkeypatch):
     with pytest.raises(ValidationError, match=r"GEMINI_API_KEY in \.env") as caught:
         Settings()
     assert "private" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    ("body", "name"),
+    [
+        (
+            {"error": {"code": "json_validate_failed", "message": "my card 4111"}},
+            "json_validate_failed",
+        ),
+        ({"type": "invalid_request_error", "message": "my card 4111"}, "invalid_request_error"),
+        ({"error": {"code": "my card 4111"}}, "BadRequest"),
+        (None, "BadRequest"),
+    ],
+)
+def test_provider_errors_keep_their_name_but_not_their_text(body, name):
+    class BadRequest(Exception):
+        status_code = 400
+
+    exc = BadRequest()
+    exc.body = body
+    assert str(to_llm_error(exc)) == f"{name} (status 400)"

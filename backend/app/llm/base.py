@@ -1,5 +1,6 @@
 """What the rest of the app knows about a model. Only files in llm/ may import a provider SDK."""
 
+import re
 import time
 from dataclasses import dataclass
 from typing import Literal, Protocol
@@ -32,6 +33,17 @@ class LLMClient(Protocol):
         ...
 
 
+def error_name(exc: Exception) -> str:
+    """The provider's short name for the error, never its message, which can quote the ticket."""
+    body = getattr(exc, "body", None)
+    error = body.get("error", body) if isinstance(body, dict) else None
+    if isinstance(error, dict):
+        for value in (error.get("code"), error.get("type")):
+            if isinstance(value, str) and re.fullmatch(r"[A-Za-z_]{1,60}", value):
+                return value
+    return type(exc).__name__
+
+
 def to_llm_error(exc: Exception) -> LLMError:
     """Both SDKs name their timeout APITimeoutError and set status_code on HTTP errors."""
     if type(exc).__name__ == "APITimeoutError":
@@ -39,9 +51,10 @@ def to_llm_error(exc: Exception) -> LLMError:
     status = getattr(exc, "status_code", None)
     if status == 429:
         return LLMError("AI_RATE_LIMITED")
-    # No status means the connection failed. Repeating a 4xx, such as a wrong key, can't help.
-    retry = status is None or status >= 500
-    return LLMError("AI_PROVIDER_ERROR", f"{type(exc).__name__} (status {status})", retry=retry)
+    # No status means the connection failed. Groq also answers 400 or 422 when the model's own
+    # output was unusable, so those get a second try. Repeating a 401 or 403 can't help.
+    retry = status in {None, 400, 422} or status >= 500
+    return LLMError("AI_PROVIDER_ERROR", f"{error_name(exc)} (status {status})", retry=retry)
 
 
 def parse[T: BaseModel](text: str | None, schema: type[T]) -> T:

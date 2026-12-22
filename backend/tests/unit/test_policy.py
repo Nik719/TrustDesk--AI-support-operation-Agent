@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime, timedelta, timezone
 import pytest
 
 from app.models import Order, OrderItem
-from app.services.policy import policy_facts
+from app.services.policy import business_days_after, policy_facts
 
 IST = timezone(timedelta(hours=5, minutes=30))
 RETURN_UNTIL = date(2026, 7, 1)
@@ -15,7 +15,14 @@ def order(
     delivered=date(2026, 6, 24), until=RETURN_UNTIL, category="audio", final_sale=False, total=8999
 ):
     item = OrderItem(sku="X", name="X", quantity=1, category=category, final_sale=final_sale)
-    return Order(delivered_at=delivered, eligible_return_until=until, total=total, items=[item])
+    placed = date(2026, 6, 22)
+    return Order(
+        placed_at=placed,
+        delivered_at=delivered,
+        eligible_return_until=until,
+        total=total,
+        items=[item],
+    )
 
 
 def noon(year, month, day):
@@ -73,3 +80,17 @@ def test_gold_extension_skips_small_accessories(total, months):
 def test_final_sale_items_have_no_warranty(item):
     facts = policy_facts(noon(2026, 6, 25), order(**item), "gold")
     assert (facts.final_sale, facts.warranty_until) == (True, None)
+
+
+@pytest.mark.parametrize(
+    ("end", "days"),
+    [
+        (date(2026, 6, 22), 0),
+        (date(2026, 6, 26), 4),
+        (date(2026, 6, 28), 4),  # the weekend adds nothing
+        (date(2026, 6, 29), 5),
+        (date(2026, 6, 1), 0),
+    ],
+)
+def test_business_days_after_monday_22_june(end, days):
+    assert business_days_after(date(2026, 6, 22), end) == days

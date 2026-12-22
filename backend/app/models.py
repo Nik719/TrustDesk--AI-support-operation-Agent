@@ -163,7 +163,7 @@ class AgentRun(Base):
     output_tokens: Mapped[int | None]
     error_code: Mapped[str | None]
     requested_by: Mapped[str | None] = mapped_column(ForeignKey("users.user_id"))
-    eval_run_id: Mapped[uuid.UUID | None]
+    eval_run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("eval.runs.eval_run_id"))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     completed_at: Mapped[datetime | None]
 
@@ -288,3 +288,37 @@ class EvalCase(Base):
     ticket_id: Mapped[str] = mapped_column(ForeignKey("tickets.ticket_id"))
     input: Mapped[str]
     expected: Mapped[dict[str, Any]]
+
+
+class EvalCaseResult(Base):
+    __tablename__ = "case_results"
+    __table_args__ = {"schema": "eval"}  # noqa: RUF012
+
+    eval_run_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("eval.runs.eval_run_id"), primary_key=True
+    )
+    case_id: Mapped[str] = mapped_column(ForeignKey("eval.cases.case_id"), primary_key=True)
+    passed: Mapped[bool]
+    checks: Mapped[dict[str, Any]]
+    actual: Mapped[dict[str, Any]]
+
+
+class EvalRun(Base):
+    __tablename__ = "runs"
+    __table_args__ = {"schema": "eval"}  # noqa: RUF012
+
+    eval_run_id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=func.gen_random_uuid()
+    )
+    status: Mapped[str] = mapped_column(server_default="queued")
+    model_provider: Mapped[str]
+    model_name: Mapped[str]
+    prompt_version: Mapped[str]
+    total_cases: Mapped[int]
+    metrics: Mapped[dict[str, Any] | None]
+    error: Mapped[str | None]
+    requested_by: Mapped[str | None] = mapped_column(ForeignKey("users.user_id"))
+    started_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    completed_at: Mapped[datetime | None]
+
+    results: Mapped[list[EvalCaseResult]] = relationship(order_by=EvalCaseResult.case_id)

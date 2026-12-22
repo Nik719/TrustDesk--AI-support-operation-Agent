@@ -130,12 +130,42 @@ class ActionOut(Response):
     executed_at: BusinessTime | None
 
 
+class Metric(Response):
+    passed: int
+    total: int
+
+
+class EvalCaseResultOut(Response):
+    case_id: str
+    passed: bool
+    checks: dict[str, bool]
+    actual: dict[str, Any]
+
+
+class EvalRunSummary(Response):
+    eval_run_id: uuid.UUID
+    status: Literal["queued", "running", "completed", "failed"]
+    model_provider: str
+    model_name: str
+    prompt_version: str
+    total_cases: int
+    metrics: dict[str, Metric] | None
+    error: str | None
+    started_at: BusinessTime
+    completed_at: BusinessTime | None
+
+
+class EvalRunOut(EvalRunSummary):
+    case_results: list[EvalCaseResultOut] = Field(validation_alias="results")
+
+
 class PolicyFactsOut(Response):
     ticket_date: date
     final_sale: bool
     return_window_open: bool
     warranty_until: date | None
     warranty_active: bool
+    investigation_possible: bool
 
 
 class TicketDetail(TicketSummary):
@@ -234,3 +264,7 @@ class ActionIn(Request):
 
 class DecisionIn(Request):
     reason: Text = Field(min_length=3, max_length=500)
+
+
+class EvalRunIn(Request):
+    case_ids: list[Text] | None = Field(default=None, min_length=1, max_length=100)

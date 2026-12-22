@@ -51,6 +51,8 @@ def recorded_run(
         finish("failed")
         session.commit()
         extra = {"run_id": str(run.run_id), "error_code": run.error_code}
+        if isinstance(exc, LLMError):
+            extra["reason"] = str(exc)
         log.warning("run.failed", extra=extra)
         if isinstance(exc, LLMError):
             status, detail = AI_ERRORS[exc.code]

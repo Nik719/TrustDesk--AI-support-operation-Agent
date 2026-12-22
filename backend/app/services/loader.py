@@ -82,7 +82,7 @@ class OrderRow(Row):
     items: list[ItemRow]
 
 
-class TicketRow(Row):
+class PlainTicketRow(Row):
     ticket_id: str
     customer_id: str
     order_id: str | None
@@ -91,6 +91,9 @@ class TicketRow(Row):
     body: str
     created_at: AwareDatetime
     status: str
+
+
+class TicketRow(PlainTicketRow):
     expected_category: str
     expected_priority: str
     expected_sentiment: str
@@ -278,6 +281,16 @@ def load_starter_pack(session: Session, data_dir: Path, demo_password: str) -> d
         save_document(session, document)
     session.commit()
     return count_rows(session)
+
+
+def load_extra_cases(session: Session, folder: Path) -> int:
+    """Our own test tickets. They go into the evaluation database, not the agents' queue."""
+    tickets = read_rows(folder / "extra_tickets.json", PlainTicketRow)
+    cases = list(read_eval_cases(folder / "extra_cases.jsonl"))
+    upsert(session, Ticket, [row.model_dump() for row in tickets])
+    upsert(session, EvalCase, [row.model_dump() for row in cases])
+    session.commit()
+    return len(cases)
 
 
 def count_rows(session: Session) -> dict[str, int]:

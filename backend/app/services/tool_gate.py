@@ -25,6 +25,9 @@ def gate(
     if facts is None:
         return "no_order"
 
+    if tool.tool_name == "open_carrier_investigation" and not facts.investigation_possible:
+        return "too_early"
+
     # A customer who was charged twice gets a review for any product. The return rules
     # below are about giving an item back, so they don't apply to billing.
     if tool.tool_name == "start_refund_review" and category == "billing":
