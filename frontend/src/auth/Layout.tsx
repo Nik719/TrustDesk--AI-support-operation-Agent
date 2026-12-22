@@ -1,6 +1,7 @@
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router'
-import { ErrorMessage } from '../ui/ui.tsx'
+import { Avatar, ErrorMessage } from '../ui/ui.tsx'
 import { words } from '../ui/format.ts'
+import { Logo } from '../ui/icons.tsx'
 import { useAuth, useUser } from './useAuth.ts'
 
 export function Layout() {
@@ -16,18 +17,21 @@ function SignedInLayout() {
   return (
     <>
       <header className="topbar">
-        <strong>TrustDesk</strong>
+        <Logo />
         <nav aria-label="Main">
           <NavLink to="/tickets">Tickets</NavLink>
           <NavLink to="/evals">Evaluation</NavLink>
         </nav>
-        <span className="spacer" />
         {user.data && (
-          <span>
-            {user.data.username} <span className="muted">({words(user.data.role)})</span>
+          <span className="who">
+            <Avatar name={user.data.username} />
+            <span>
+              <strong>{user.data.username}</strong>
+              <small>{words(user.data.role)}</small>
+            </span>
           </span>
         )}
-        <button type="button" className="secondary" onClick={signOut}>
+        <button type="button" className="sign-out" onClick={signOut}>
           Sign out
         </button>
       </header>

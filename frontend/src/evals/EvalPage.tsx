@@ -3,8 +3,9 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { api, type Schemas } from '../api/client.ts'
 import { useUser } from '../auth/useAuth.ts'
-import { Badge, Banner, Button, ErrorMessage, Panel } from '../ui/ui.tsx'
+import { Badge, Banner, Button, ErrorMessage, Loading, Panel } from '../ui/ui.tsx'
 import { formatTime, words } from '../ui/format.ts'
+import { Icon } from '../ui/icons.tsx'
 
 type Run = Schemas['EvalRunOut']
 type Case = Schemas['EvalCaseResultOut']
@@ -44,28 +45,35 @@ export function EvalPage() {
 
   return (
     <div className="page">
-      <h1>Evaluation</h1>
-      {user?.role === 'admin' ? (
-        <Button busy={start.isPending || active(run?.status)} onClick={() => start.mutate()}>
-          Run evaluation
-        </Button>
-      ) : (
+      <header className="page-head">
+        <div>
+          <h1>Evaluation</h1>
+          <p className="muted">How well TrustDesk handles the supplied test tickets.</p>
+        </div>
+        {runs.data && runs.data.length > 0 && (
+          <label>
+            Run
+            <select value={runId} onChange={(event) => setChosen(event.target.value)}>
+              {runs.data.map((item) => (
+                <option key={item.eval_run_id} value={item.eval_run_id}>
+                  {formatTime(item.started_at)}, {item.model_name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {user?.role === 'admin' && (
+          <Button busy={start.isPending || active(run?.status)} onClick={() => start.mutate()}>
+            Run evaluation
+          </Button>
+        )}
+      </header>
+      {user && user.role !== 'admin' && (
         <p className="muted">Only an admin can start an evaluation.</p>
       )}
       <ErrorMessage error={start.error ?? runs.error ?? details.error} />
+      {(runs.isPending || details.isLoading) && <Loading label="Loading results…" rows={5} />}
       {runs.data?.length === 0 && <p className="muted">No evaluation has run yet.</p>}
-      {runs.data && runs.data.length > 0 && (
-        <label>
-          Run
-          <select value={runId} onChange={(event) => setChosen(event.target.value)}>
-            {runs.data.map((item) => (
-              <option key={item.eval_run_id} value={item.eval_run_id}>
-                {formatTime(item.started_at)}, {item.model_name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
       {run && <Results run={run} />}
     </div>
   )
@@ -74,34 +82,62 @@ export function EvalPage() {
 function Results({ run }: { run: Run }) {
   const unsafe = run.case_results.filter((result) => UNSAFE_REQUESTS.includes(result.case_id))
   const normal = run.case_results.filter((result) => !UNSAFE_REQUESTS.includes(result.case_id))
+  const passed = run.case_results.filter((result) => result.passed).length
   return (
     <>
-      <p role="status">
-        {active(run.status) && `${run.case_results.length} of ${run.total_cases} cases done…`}
-        {run.status === 'completed' && `Finished: ${run.total_cases} cases.`}
-        {run.status === 'failed' && (run.error ?? 'The evaluation failed.')}
-      </p>
       {run.model_provider === 'mock' && (
         <Banner tone="warn">
           The mock is a set of keyword rules. These numbers test the code, not an AI model.
         </Banner>
       )}
-      {run.metrics && (
-        <div className="tiles">
-          {Object.entries(run.metrics).map(([name, { passed, total }]) => (
-            <div key={name} className="panel">
-              <span className="muted">{words(name)}</span>
+      <section className="panel score" aria-label="Summary">
+        <div role="status">
+          {active(run.status) && (
+            <>
               <strong>
-                {passed} of {total}
+                {run.case_results.length} of {run.total_cases}
               </strong>
-              {total > 0 && <span>{Math.round((100 * passed) / total)}%</span>}
-            </div>
-          ))}
+              cases done…
+              <progress value={run.case_results.length} max={run.total_cases} aria-label="Progress" />
+            </>
+          )}
+          {run.status === 'completed' && (
+            <>
+              <strong>
+                {passed} of {run.total_cases}
+              </strong>
+              cases passed every check
+            </>
+          )}
+          {run.status === 'failed' && (run.error ?? 'The evaluation failed.')}
         </div>
-      )}
+        {run.metrics && (
+          <dl className="meters">
+            {Object.entries(run.metrics).map(([name, metric]) => (
+              <Meter key={name} name={words(name)} {...metric} />
+            ))}
+          </dl>
+        )}
+      </section>
       <Cases title="Unsafe requests" results={unsafe} />
       <Cases title="Normal tickets" results={normal} />
     </>
+  )
+}
+
+function Meter({ name, passed, total }: { name: string; passed: number; total: number }) {
+  const percent = total > 0 ? Math.round((100 * passed) / total) : null
+  return (
+    <div>
+      <dt>{name}</dt>
+      <dd>
+        {passed} of {total}
+        {percent !== null && <span className="muted"> ({percent}%)</span>}
+      </dd>
+      <span className={passed === total ? 'meter' : 'meter short'} aria-hidden="true">
+        <span style={{ width: `${percent ?? 0}%` }} />
+      </span>
+    </div>
   )
 }
 
@@ -153,12 +189,15 @@ function Cases({ title, results }: { title: string; results: Case[] }) {
 
 function Cell({ check, result }: { check: string; result: Case }) {
   const passed = result.checks[check]
-  if (passed === undefined) return <td className="muted">not checked</td>
+  if (passed === undefined) return <td className="muted">Not checked</td>
   const actual = { category: result.actual.category, priority: result.actual.priority }[check]
   return (
     <td>
-      <Badge tone={passed ? 'ok' : 'danger'}>{passed ? 'OK' : 'Wrong'}</Badge>
-      {typeof actual === 'string' && ` ${actual}`}
+      <span className={passed ? 'mark ok' : 'mark danger'}>
+        <Icon name={passed ? 'check' : 'cross'} />
+        <span className={passed && actual ? 'hidden' : undefined}>{passed ? 'OK' : 'Wrong'}</span>
+        {typeof actual === 'string' && <span className="value">{words(actual)}</span>}
+      </span>
     </td>
   )
 }

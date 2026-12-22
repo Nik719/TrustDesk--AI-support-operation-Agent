@@ -22,6 +22,10 @@ Python 3.14, FastAPI, PostgreSQL 18, React, TypeScript. Gemini, Groq or a built-
 
 Needs Python 3.14, [uv](https://docs.astral.sh/uv/), Node.js 24.15 or newer and Docker. No AI key is required.
 
+**One command (Windows):** run `.\run.ps1` from the project folder, or double-click `run.cmd`. It installs missing packages, creates `.env`, starts the database, migrates, seeds, and runs the backend and frontend together. Ctrl+C stops both. Options: `-Install` (reinstall packages after a pull), `-NoSeed`, `-NoBrowser`.
+
+Or step by step:
+
 ```bash
 cd backend
 uv sync

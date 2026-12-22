@@ -2,19 +2,31 @@ import { useMutation } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import { api, type Schemas } from '../api/client.ts'
 import { useUser } from '../auth/useAuth.ts'
-import { Badge, Button, ErrorMessage, Facts, Panel } from '../ui/ui.tsx'
+import { Badge, Button, ErrorMessage, Facts, Panel, type Tone } from '../ui/ui.tsx'
 import { formatTime, words } from '../ui/format.ts'
+import { Icon, type IconName } from '../ui/icons.tsx'
 
 type Action = Schemas['ActionOut']
 type Ticket = Schemas['TicketDetail']
 type Refresh = () => Promise<unknown>
 
+const STATUS: Record<Action['status'], [string, Tone]> = {
+  requested: ['Ready to execute', 'info'],
+  approval_required: ['Needs approval', 'warn'],
+  approved: ['Approved', 'info'],
+  rejected: ['Rejected', 'danger'],
+  executed: ['Done', 'ok'],
+  failed: ['Failed', 'danger'],
+  cancelled: ['Cancelled', 'neutral'],
+}
+
 /** Requesting, approving and executing are three separate steps, and a person starts each one. */
 export function ActionPanel({ ticket, refresh }: { ticket: Ticket; refresh: Refresh }) {
   const recommended = ticket.latest_draft?.recommended_actions ?? []
   const [current, ...older] = ticket.actions
+  const [label, tone] = current ? STATUS[current.status] : []
   return (
-    <Panel title="Action">
+    <Panel title="Action" aside={label && <Badge tone={tone}>{label}</Badge>}>
       {current ? (
         <CurrentAction ticket={ticket} action={current} refresh={refresh} />
       ) : (
@@ -54,7 +66,7 @@ function CurrentAction({ ticket, action, refresh }: ActionProps) {
     case 'approval_required':
       return (
         <>
-          <Request action={action} />
+          <Request ticket={ticket} action={action} />
           <Review action={action} refresh={refresh} />
         </>
       )
@@ -62,21 +74,21 @@ function CurrentAction({ ticket, action, refresh }: ActionProps) {
     case 'approved':
       return (
         <>
-          <Request action={action} />
-          <Decision action={action} />
+          <Request ticket={ticket} action={action} />
           <Execute action={action} refresh={refresh} />
         </>
       )
     case 'executed':
       return (
         <>
-          <p>
-            <Badge tone="ok">Done</Badge> Replacement{' '}
-            <strong>{String(action.result?.replacement_id ?? 'unknown')}</strong>
-            {action.executed_at && `, ${formatTime(action.executed_at)}`}
-          </p>
-          <Request action={action} />
-          <Decision action={action} />
+          <div className="outcome">
+            <Icon name="check" />
+            <span>
+              Replacement created
+              <strong>{String(action.result?.replacement_id ?? 'unknown')}</strong>
+            </span>
+          </div>
+          <Request ticket={ticket} action={action} />
         </>
       )
     case 'rejected':
@@ -84,10 +96,8 @@ function CurrentAction({ ticket, action, refresh }: ActionProps) {
     case 'cancelled':
       return (
         <>
-          <p>
-            <Badge tone="warn">{words(action.status)}</Badge> Nothing was changed.
-          </p>
-          <Decision action={action} />
+          <p>Nothing was changed.</p>
+          <History action={action} />
           {again}
         </>
       )
@@ -108,9 +118,8 @@ function Recommendations(props: {
   if (props.recommended.length === 0) return <p className="muted">No action is recommended.</p>
   return props.recommended.map((action) => (
     <div key={action.tool_name} className="recommendation">
-      <h3>
-        {words(action.tool_name)} <Badge>Suggested</Badge>
-      </h3>
+      <p className="muted small">Suggested</p>
+      <h3>{words(action.tool_name)}</h3>
       <p className="text">{action.reason}</p>
       {action.executable ? (
         <RequestForm ticket={props.ticket} suggestion={action} refresh={props.refresh} />
@@ -189,33 +198,63 @@ function RequestForm(props: {
 }
 
 /** The request exactly as the server stored it, because that is what gets approved. */
-function Request({ action }: { action: Action }) {
+function Request({ ticket, action }: { ticket: Ticket; action: Action }) {
+  const sku = String(action.payload.sku)
+  const name = ticket.order?.items.find((item) => item.sku === sku)?.name
   return (
     <>
       <h3>{words(action.tool_name)}</h3>
       <Facts
         rows={[
+          ['Item', name ? `${name} (${sku})` : sku],
           ['Order', String(action.payload.order_id)],
-          ['Item', String(action.payload.sku)],
           ['Reason', String(action.payload.reason)],
           ['Risk', words(action.risk_level)],
-          ['Requested by', `${action.requested_by}, ${formatTime(action.created_at)}`],
         ]}
       />
+      <History action={action} />
     </>
   )
 }
 
-function Decision({ action }: { action: Action }) {
+/** Who did what, and when. */
+function History({ action }: { action: Action }) {
   const { approval } = action
-  if (!approval) return null
   return (
-    <Facts
-      rows={[
-        [words(approval.decision), `${approval.reviewer_id}, ${formatTime(approval.created_at)}`],
-        ['Because', approval.reason],
-      ]}
-    />
+    <ol className="history">
+      <Event icon="person" title="Requested" by={action.requested_by} at={action.created_at} />
+      {approval && (
+        <Event
+          icon={approval.decision === 'approved' ? 'check' : 'cross'}
+          title={words(approval.decision)}
+          by={approval.reviewer_id}
+          at={approval.created_at}
+        >
+          {approval.reason}
+        </Event>
+      )}
+      {action.executed_at && <Event icon="check" title="Executed" at={action.executed_at} />}
+    </ol>
+  )
+}
+
+function Event(props: {
+  icon: IconName
+  title: string
+  by?: string
+  at: string
+  children?: string
+}) {
+  return (
+    <li>
+      <Icon name={props.icon} />
+      <span>
+        <strong>{props.title}</strong>
+        {props.by && ` by ${props.by}`}
+        {props.children && <q className="text">{props.children}</q>}
+        <small>{formatTime(props.at)}</small>
+      </span>
+    </li>
   )
 }
 
@@ -227,13 +266,20 @@ function Review({ action, refresh }: { action: Action; refresh: Refresh }) {
     mutationFn: (decision: 'approve' | 'reject') => api.decide(action.action_id, decision, reason),
     onSettled: refresh,
   })
-  if (user?.role !== 'support_manager') return <p className="muted">Waiting for a manager.</p>
+  if (user?.role !== 'support_manager') {
+    return (
+      <p className="waiting">
+        <Icon name="clock" />
+        <span>Waiting for a manager.</span>
+      </p>
+    )
+  }
   if (user.user_id === action.requested_by) {
     return <p className="muted">You requested this, so another manager must review it.</p>
   }
   const tooShort = reason.trim().length < 3
   return (
-    <div>
+    <div className="review">
       <label>
         Your reason
         <textarea
@@ -253,7 +299,7 @@ function Review({ action, refresh }: { action: Action; refresh: Refresh }) {
           Approve
         </Button>
         <Button
-          secondary
+          look="danger"
           busy={decide.isPending}
           disabled={tooShort}
           onClick={() => decide.mutate('reject')}

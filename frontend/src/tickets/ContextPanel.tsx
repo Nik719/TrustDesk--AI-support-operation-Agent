@@ -1,18 +1,42 @@
+import type { ReactNode } from 'react'
 import type { Schemas } from '../api/client.ts'
-import { Badge, Facts, Panel } from '../ui/ui.tsx'
+import { Avatar, Badge, Facts, Panel } from '../ui/ui.tsx'
 import { formatDay, words } from '../ui/format.ts'
+import { Icon } from '../ui/icons.tsx'
 
 export function ContextPanel({ ticket }: { ticket: Schemas['TicketDetail'] }) {
   const { customer, order, policy_facts: facts } = ticket
   return (
-    <Panel title="Context">
-      <p>
-        <strong>{customer.name}</strong>, {customer.tier}{' '}
+    <Panel title="Customer and order">
+      <div className="customer">
+        <Avatar name={customer.name} />
+        <span>
+          <strong>{customer.name}</strong>
+          <small>{words(customer.tier)} customer</small>
+        </span>
         <Badge tone={customer.verified ? 'ok' : 'warn'}>
           {customer.verified ? 'Verified' : 'Not verified'}
         </Badge>
-      </p>
+      </div>
       {!order && <p className="muted">This ticket has no order.</p>}
+      {order && facts && (
+        <ul className="rules">
+          <Rule yes={facts.return_window_open}>
+            <strong>Return window {facts.return_window_open ? 'open' : 'closed'}</strong>
+            <small>Until {formatDay(order.eligible_return_until)}</small>
+          </Rule>
+          <Rule yes={facts.warranty_active}>
+            <strong>Warranty {facts.warranty_active ? 'active' : 'not active'}</strong>
+            <small>Until {formatDay(facts.warranty_until)}</small>
+          </Rule>
+          <Rule yes={!facts.final_sale}>
+            <strong>{facts.final_sale ? 'Final sale' : 'Not a final sale'}</strong>
+          </Rule>
+        </ul>
+      )}
+      {facts && (
+        <p className="muted small">Checked for {formatDay(facts.ticket_date)}, the ticket's date.</p>
+      )}
       {order && (
         <Facts
           rows={[
@@ -24,22 +48,15 @@ export function ContextPanel({ ticket }: { ticket: Schemas['TicketDetail'] }) {
           ]}
         />
       )}
-      {order && facts && (
-        <Facts
-          rows={[
-            ['Final sale', facts.final_sale ? 'Yes' : 'No'],
-            [
-              'Return window',
-              `${facts.return_window_open ? 'Open' : 'Closed'}, until ${formatDay(order.eligible_return_until)}`,
-            ],
-            [
-              'Warranty',
-              `${facts.warranty_active ? 'Active' : 'Not active'}, until ${formatDay(facts.warranty_until)}`,
-            ],
-          ]}
-        />
-      )}
-      {facts && <small className="muted">Checked for {formatDay(facts.ticket_date)}, the ticket's date.</small>}
     </Panel>
+  )
+}
+
+function Rule({ yes, children }: { yes: boolean; children: ReactNode }) {
+  return (
+    <li className={yes ? 'yes' : 'no'}>
+      <Icon name={yes ? 'check' : 'cross'} />
+      <span>{children}</span>
+    </li>
   )
 }
