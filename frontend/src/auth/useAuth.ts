@@ -4,6 +4,8 @@ import { api } from '../api/client.ts'
 
 interface Auth {
   signedIn: boolean
+  /** The server ended the session. The person didn't sign out. */
+  expired: boolean
   signIn: (username: string, password: string) => Promise<void>
   signOut: () => void
 }

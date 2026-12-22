@@ -68,7 +68,7 @@ export function Notice({ tone = 'neutral', children }: { tone?: Tone; children: 
   )
 }
 
-export function ErrorMessage({ error }: { error: Error | null }) {
+export function ErrorMessage({ error, retry }: { error: Error | null; retry?: () => unknown }) {
   if (!error) return null
   const requestId = error instanceof ApiError ? error.requestId : null
   return (
@@ -77,6 +77,13 @@ export function ErrorMessage({ error }: { error: Error | null }) {
       <div>
         {error.message}
         {requestId && <small> Reference: {requestId}</small>}
+        {retry && (
+          <div className="retry">
+            <Button look="secondary" onClick={() => void retry()}>
+              Try again
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   )

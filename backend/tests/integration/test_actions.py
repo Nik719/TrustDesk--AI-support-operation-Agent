@@ -1,5 +1,6 @@
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -72,6 +73,26 @@ def test_request_approve_execute(api, requested, session):
     replacement = session.scalars(select(ReplacementOrder)).one()
     assert replacement.replacement_id == done["result"]["replacement_id"]
     assert [a["status"] for a in api.get("/tickets/tkt_9001").json()["actions"]] == ["executed"]
+
+
+def test_the_ticket_list_shows_the_newest_action(api, requested, session):
+    def states():
+        items = api.get("/tickets", user="manager").json()["items"]
+        return {item["ticket_id"]: item["action_status"] for item in items}
+
+    assert states()["tkt_9001"] == "approval_required"
+    assert states()["tkt_9002"] is None
+    api.post(f"/tool-actions/{requested}/reject", {"reason": "No photo"}, "manager")
+    assert states()["tkt_9001"] == "rejected"
+    # The whole test is one transaction, so both requests would get the same time.
+    earlier = ToolAction.created_at - timedelta(minutes=1)
+    session.execute(update(ToolAction).values(created_at=earlier))
+    second = api.request(key="tkt_9001-replacement-2").json()["action_id"]
+    assert states()["tkt_9001"] == "approval_required"
+    api.approve(second)
+    assert states()["tkt_9001"] == "approved"
+    api.post(f"/tool-actions/{second}/execute")
+    assert states()["tkt_9001"] == "executed"
 
 
 def test_nothing_runs_without_approval(api, requested, session):

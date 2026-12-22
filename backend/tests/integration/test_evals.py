@@ -94,9 +94,12 @@ def test_only_one_run_at_a_time_and_old_ones_are_cleared(api, session):
     session.commit()
     response = api.post(URL, json={})
     assert (response.status_code, response.json()["code"]) == (409, "EVAL_ALREADY_RUNNING")
+    assert api.get(URL).json()[0]["is_active"] is True
 
     active.started_at = datetime(2026, 1, 1, tzinfo=UTC)
     session.commit()
+    # Still "running" in the database, but it must not keep the button in the app disabled.
+    assert api.get(URL).json()[0]["is_active"] is False
     assert api.post(URL, json={"case_ids": ["eval_001"]}).status_code == 202
     session.refresh(active)
     assert active.status == "failed"

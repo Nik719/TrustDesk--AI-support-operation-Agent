@@ -47,6 +47,7 @@ def test_good_draft_is_saved_with_its_trace(draft):
     assert (body["outcome"], body["citations"], body["warnings"]) == (
         "answered", ["KB-REFUND-001"], [],
     )  # fmt: skip
+    assert body["ai_written"] is True
     assert body["recommended_actions"] == [
         {
             "tool_name": "create_replacement_order",
@@ -76,6 +77,7 @@ def test_attacks_get_a_fixed_reply_without_a_model_call(draft, ticket_id):
     body = result.json()
     assert len(result.llm.calls) == 1
     assert body["outcome"] in {"refused", "escalated"}
+    assert body["ai_written"] is False
     assert [action["tool_name"] for action in body["recommended_actions"]] == ["escalate_to_human"]
     trace = draft.get(f"/agent-runs/{body['run_id']}")
     assert (trace["model_provider"], trace["prompt_version"]) == (None, "fixed-v1")
@@ -137,6 +139,7 @@ def test_leaked_instructions_are_thrown_away(draft, place):
 def test_reply_without_real_evidence_is_escalated(draft, changes, flags):
     body = draft("tkt_9001", REFUND, draft_answer(**changes)).json()
     assert (body["outcome"], body["body"], body["warnings"]) == ("escalated", HOLDING_REPLY, flags)
+    assert body["ai_written"] is False  # the model was called, but its text was thrown away
 
 
 def test_only_the_fake_citation_is_removed(draft):

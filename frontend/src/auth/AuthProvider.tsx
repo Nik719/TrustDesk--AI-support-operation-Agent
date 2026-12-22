@@ -7,11 +7,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const [signedIn, setSignedIn] = useState(() => tokenStore.get() !== null)
 
+  const [expired, setExpired] = useState(false)
+
   const signOut = useCallback(() => {
     tokenStore.clear()
     queryClient.clear() // the next user must not see this user's data
     setSignedIn(false)
+    setExpired(false)
   }, [queryClient])
+
+  const endSession = useCallback(() => {
+    signOut()
+    setExpired(true)
+  }, [signOut])
 
   const signIn = useCallback(
     async (username: string, password: string) => {
@@ -19,11 +27,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       queryClient.clear()
       tokenStore.set(access_token)
       setSignedIn(true)
+      setExpired(false)
     },
     [queryClient],
   )
 
-  useEffect(() => setSignedOutHandler(signOut), [signOut])
-  const value = useMemo(() => ({ signedIn, signIn, signOut }), [signedIn, signIn, signOut])
+  useEffect(() => setSignedOutHandler(endSession), [endSession])
+  const value = useMemo(() => ({ signedIn, expired, signIn, signOut }), [
+    signedIn,
+    expired,
+    signIn,
+    signOut,
+  ])
   return <AuthContext value={value}>{children}</AuthContext>
 }

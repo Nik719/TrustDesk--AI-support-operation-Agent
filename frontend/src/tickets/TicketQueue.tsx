@@ -3,15 +3,25 @@ import { Search } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink } from 'react-router'
 import { api, type Schemas } from '../api/client.ts'
-import { ErrorMessage, Status, type Tone } from '../ui/ui.tsx'
+import { Badge, ErrorMessage, Status, type Tone } from '../ui/ui.tsx'
 import { formatShort, words } from '../ui/format.ts'
 
-const TONES: Record<Schemas['TicketSummary']['status'], Tone> = {
+const TONES: Record<Schemas['TicketListItem']['status'], Tone> = {
   open: 'neutral',
   triaged: 'ai',
   drafted: 'ai',
   escalated: 'warn',
   resolved: 'ok',
+}
+
+// The API knows "resolved" too, but nothing in the app sets it, so filtering by it finds nothing.
+const FILTERS = Object.keys(TONES).filter((name) => name !== 'resolved')
+const ACTIONS: Partial<Record<Schemas['ActionOut']['status'], [string, Tone]>> = {
+  approval_required: ['Needs approval', 'warn'],
+  requested: ['Ready to execute', 'warn'],
+  approved: ['Approved, not executed', 'warn'],
+  rejected: ['Request rejected', 'neutral'],
+  executed: ['Replacement created', 'ok'],
 }
 
 export function TicketQueue() {
@@ -39,7 +49,7 @@ export function TicketQueue() {
           onChange={(event) => setStatus(event.target.value)}
         >
           <option value="">All</option>
-          {Object.keys(TONES).map((name) => (
+          {FILTERS.map((name) => (
             <option key={name} value={name}>
               {words(name)}
             </option>
@@ -56,7 +66,7 @@ export function TicketQueue() {
           />
         </label>
       </header>
-      <ErrorMessage error={tickets.error} />
+      <ErrorMessage error={tickets.error} retry={tickets.refetch} />
       {tickets.isPending && <p className="muted">Loading tickets…</p>}
       {found?.length === 0 && (
         <p className="muted">
@@ -72,7 +82,10 @@ export function TicketQueue() {
                 <span>{formatShort(ticket.created_at)}</span>
               </span>
               <strong>{ticket.subject}</strong>
-              <Status tone={TONES[ticket.status]}>{words(ticket.status)}</Status>
+              <span className="row">
+                <Status tone={TONES[ticket.status]}>{words(ticket.status)}</Status>
+                <ActionState status={ticket.action_status} />
+              </span>
             </NavLink>
           </li>
         ))}
@@ -84,4 +97,9 @@ export function TicketQueue() {
       )}
     </nav>
   )
+}
+
+function ActionState({ status }: { status: Schemas['TicketListItem']['action_status'] }) {
+  const state = status && ACTIONS[status]
+  return state ? <Badge tone={state[1]}>{state[0]}</Badge> : null
 }

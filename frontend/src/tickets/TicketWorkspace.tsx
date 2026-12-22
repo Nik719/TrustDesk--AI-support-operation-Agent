@@ -28,7 +28,7 @@ export function TicketWorkspace({ ticketId }: { ticketId: string }) {
   if (!query.data) {
     return (
       <div className="hint">
-        <ErrorMessage error={query.error} />
+        <ErrorMessage error={query.error} retry={query.refetch} />
       </div>
     )
   }

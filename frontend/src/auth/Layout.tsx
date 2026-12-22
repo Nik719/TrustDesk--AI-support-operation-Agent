@@ -46,7 +46,12 @@ function SignedInLayout() {
         </Button>
       </header>
       <main id="content" tabIndex={-1}>
-        <ErrorMessage error={user.error} />
+        {user.error && (
+          <div className="hint">
+            <ErrorMessage error={user.error} retry={user.refetch} />
+          </div>
+        )}
+        {user.isPending && <p className="muted hint">Loading…</p>}
         {user.data && <Outlet />}
       </main>
     </>

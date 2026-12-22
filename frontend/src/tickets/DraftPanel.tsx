@@ -24,8 +24,8 @@ interface Props {
 }
 
 export function DraftPanel({ draft, triaged, run, running, disabled, error }: Props) {
-  // Refusals and holding replies are fixed texts, so they don't get the AI label.
-  const fixed = draft?.outcome === 'refused' || !!draft?.warnings.includes('not_enough_evidence')
+  // The server knows whether the model wrote the text. A fixed text doesn't get the AI label.
+  const fixed = draft ? !draft.ai_written : false
   return (
     <Panel
       title="Draft reply"

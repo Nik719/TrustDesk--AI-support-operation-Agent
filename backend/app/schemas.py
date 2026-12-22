@@ -72,6 +72,11 @@ class TicketSummary(Response):
     customer: CustomerOut
 
 
+class TicketListItem(TicketSummary):
+    # The newest action, so a manager sees in the list what waits for a decision.
+    action_status: ActionStatus | None
+
+
 class TriageOut(Response):
     ticket_id: str
     category: str
@@ -101,6 +106,7 @@ class DraftOut(Response):
     ticket_id: str
     status: str
     outcome: Literal["answered", "refused", "escalated"]
+    ai_written: bool
     body: str
     citations: list[str]
     recommended_actions: list[RecommendedAction]
@@ -154,6 +160,7 @@ class EvalRunSummary(Response):
     total_cases: int
     metrics: dict[str, Metric] | None
     error: str | None
+    is_active: bool
     started_at: BusinessTime
     completed_at: BusinessTime | None
 
@@ -201,7 +208,7 @@ class AgentRunOut(Response):
 
 
 class TicketList(Response):
-    items: list[TicketSummary]
+    items: list[TicketListItem]
     total: int
 
 

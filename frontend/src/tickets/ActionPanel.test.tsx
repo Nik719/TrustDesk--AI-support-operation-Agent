@@ -66,6 +66,13 @@ test('an agent waits for a manager', () => {
   expect(button('Execute')).toBeNull()
 })
 
+test('a request needs a reason that is more than spaces', () => {
+  show([])
+  expect(button('Request approval')).toHaveProperty('disabled', false)
+  fireEvent.change(screen.getByLabelText('Reason'), { target: { value: '   ' } })
+  expect(button('Request approval')).toHaveProperty('disabled', true)
+})
+
 test('a manager needs a reason before deciding', () => {
   show([action], manager)
   expect(button('Approve')).toHaveProperty('disabled', true)

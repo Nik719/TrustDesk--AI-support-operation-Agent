@@ -32,7 +32,7 @@ function Policy({ docId }: { docId: string }) {
         <ChevronDown size={17} aria-hidden />
       </summary>
       {policy.isLoading && <p className="muted">Loading…</p>}
-      <ErrorMessage error={policy.error} />
+      <ErrorMessage error={policy.error} retry={policy.refetch} />
       {policy.data && <PolicyText content={policy.data.content} />}
     </details>
   )

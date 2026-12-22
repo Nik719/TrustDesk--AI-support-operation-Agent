@@ -9,6 +9,7 @@ const draft = {
   draft_id: 'd1',
   run_id: 'r1',
   outcome: 'answered',
+  ai_written: true,
   body: 'We can replace it.',
   citations: ['KB-1'],
   warnings: [],
@@ -16,7 +17,7 @@ const draft = {
 } as unknown as Schemas['DraftOut']
 
 function show(change: Partial<Schemas['DraftOut']> = {}) {
-  render(
+  return render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
         <DraftPanel
@@ -46,9 +47,15 @@ test('copying says whether it worked', async () => {
 })
 
 test('only text from the model gets the AI label', () => {
-  show({ outcome: 'refused' })
+  // An escalated ticket can have either: a reply from the model, or a fixed holding reply.
+  const view = show({ outcome: 'escalated', ai_written: false })
   expect(screen.getByText('Fixed text')).toBeTruthy()
   expect(screen.queryByText('AI')).toBeNull()
+  view.unmount()
+
+  show({ outcome: 'escalated', ai_written: true })
+  expect(screen.getByText('AI')).toBeTruthy()
+  expect(screen.queryByText('Fixed text')).toBeNull()
 })
 
 test('a policy shows its headings, and HTML in it stays text', async () => {

@@ -8,7 +8,6 @@ import logging
 import time
 import uuid
 from collections.abc import Sequence
-from datetime import timedelta
 from typing import Any
 
 from pydantic import BaseModel
@@ -18,11 +17,10 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.errors import ApiError
 from app.llm.base import LLMClient, LLMResult
-from app.models import EvalCase, EvalCaseResult, EvalRun
+from app.models import EVAL_STALE_AFTER, EvalCase, EvalCaseResult, EvalRun
 from app.services import drafting, triage
 
 log = logging.getLogger("trustdesk")
-STALE_AFTER = timedelta(hours=1)
 # The check name in a case result, and the metric it adds up to.
 METRICS = {
     "category": "category_accuracy",
@@ -90,7 +88,7 @@ def create_run(
         update(EvalRun)
         .where(
             EvalRun.status.in_(["queued", "running"]),
-            EvalRun.started_at < func.now() - STALE_AFTER,
+            EvalRun.started_at < func.now() - EVAL_STALE_AFTER,
         )
         .values(status="failed", error="The run was interrupted.", completed_at=func.now())
     )

@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query'
 import { BookOpenText, ChartNoAxesColumn, Check, Headset, UserRoundCheck } from 'lucide-react'
 import { useRef, useState, type FormEvent } from 'react'
 import { Navigate, useLocation } from 'react-router'
-import { AiLabel, Badge, Brand, Button, ErrorMessage } from '../ui/ui.tsx'
+import { AiLabel, Badge, Brand, Button, ErrorMessage, Notice } from '../ui/ui.tsx'
 import { useAuth } from './useAuth.ts'
 
 const ACCOUNTS = [
@@ -12,7 +12,7 @@ const ACCOUNTS = [
 ]
 
 export function LoginPage() {
-  const { signedIn, signIn } = useAuth()
+  const { signedIn, expired, signIn } = useAuth()
   const location = useLocation()
   const [username, setUsername] = useState('')
   const password = useRef<HTMLInputElement>(null)
@@ -45,6 +45,11 @@ export function LoginPage() {
       </section>
       <form onSubmit={submit}>
         <h1>Sign in</h1>
+        {expired && !login.error && (
+          <div role="status">
+            <Notice tone="warn">Your session ended. Sign in again to continue.</Notice>
+          </div>
+        )}
         <fieldset className="accounts">
           <legend>Choose a demo account</legend>
           {ACCOUNTS.map(({ name, task, icon: Icon }) => (

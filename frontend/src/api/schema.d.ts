@@ -529,6 +529,8 @@ export interface components {
              * @enum {string}
              */
             outcome: "answered" | "refused" | "escalated";
+            /** Ai Written */
+            ai_written: boolean;
             /** Body */
             body: string;
             /** Citations */
@@ -596,6 +598,8 @@ export interface components {
             } | null;
             /** Error */
             error: string | null;
+            /** Is Active */
+            is_active: boolean;
             /**
              * Started At
              * Format: date-time
@@ -632,6 +636,8 @@ export interface components {
             } | null;
             /** Error */
             error: string | null;
+            /** Is Active */
+            is_active: boolean;
             /**
              * Started At
              * Format: date-time
@@ -804,12 +810,12 @@ export interface components {
         /** TicketList */
         TicketList: {
             /** Items */
-            items: components["schemas"]["TicketSummary"][];
+            items: components["schemas"]["TicketListItem"][];
             /** Total */
             total: number;
         };
-        /** TicketSummary */
-        TicketSummary: {
+        /** TicketListItem */
+        TicketListItem: {
             /** Ticket Id */
             ticket_id: string;
             /** Subject */
@@ -827,6 +833,8 @@ export interface components {
              */
             created_at: string;
             customer: components["schemas"]["CustomerOut"];
+            /** Action Status */
+            action_status: ("requested" | "approval_required" | "approved" | "rejected" | "executed" | "failed" | "cancelled") | null;
         };
         /** Token */
         Token: {

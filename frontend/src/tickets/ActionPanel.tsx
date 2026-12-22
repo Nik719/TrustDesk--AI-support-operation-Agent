@@ -188,7 +188,7 @@ function RequestForm(props: {
         />
       </label>
       <ErrorMessage error={request.error} />
-      <Button type="submit" busy={request.isPending}>
+      <Button type="submit" busy={request.isPending} disabled={!reason.trim()}>
         <Send size={16} aria-hidden />
         {suggestion.requires_human_approval ? 'Request approval' : 'Request action'}
       </Button>

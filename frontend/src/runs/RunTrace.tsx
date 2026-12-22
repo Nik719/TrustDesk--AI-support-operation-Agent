@@ -37,7 +37,7 @@ export function RunTrace() {
   if (!query.data) {
     return (
       <div className="page narrow">
-        <ErrorMessage error={query.error} />
+        <ErrorMessage error={query.error} retry={query.refetch} />
       </div>
     )
   }

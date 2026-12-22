@@ -3,6 +3,11 @@ const TIME = new Intl.DateTimeFormat('en-GB', {
   timeStyle: 'short',
   timeZone: 'Asia/Kolkata',
 })
+const EXACT = new Intl.DateTimeFormat('en-GB', {
+  dateStyle: 'medium',
+  timeStyle: 'medium',
+  timeZone: 'Asia/Kolkata',
+})
 const SHORT = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
   month: 'short',
@@ -12,6 +17,8 @@ const SHORT = new Intl.DateTimeFormat('en-GB', {
 const DAY = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' })
 
 export const formatTime = (value: string) => TIME.format(new Date(value))
+/** With seconds. */
+export const formatExact = (value: string) => EXACT.format(new Date(value))
 export const formatShort = (value: string) => SHORT.format(new Date(value))
 export const formatDay = (value: string | null) => (value ? DAY.format(new Date(value)) : 'none')
 

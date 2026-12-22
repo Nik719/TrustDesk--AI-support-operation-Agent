@@ -1,4 +1,4 @@
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
@@ -6,7 +6,7 @@ from sqlalchemy.orm import joinedload
 
 from app.db import SessionDep
 from app.llm.factory import LLMDep
-from app.models import Draft, Ticket, TriageResult
+from app.models import Draft, Ticket, ToolAction, TriageResult
 from app.schemas import (
     ActionOut,
     DraftOut,
@@ -14,7 +14,9 @@ from app.schemas import (
     Text,
     TicketDetail,
     TicketList,
+    TicketListItem,
     TicketStatus,
+    TicketSummary,
     TriageOut,
 )
 from app.security import CurrentUser, current_user
@@ -32,19 +34,31 @@ def list_tickets(
     status: TicketStatus | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
-) -> dict[str, Any]:
+) -> TicketList:
     query = select(Ticket)
     if status:
         query = query.where(Ticket.status == status)
     total = session.scalar(select(func.count()).select_from(query.subquery()))
+    # A subquery and joinedload, so the list never needs extra queries per ticket.
+    newest_action = (
+        select(ToolAction.status)
+        .where(ToolAction.ticket_id == Ticket.ticket_id)
+        .order_by(ToolAction.created_at.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
     page = (
-        # joinedload avoids one extra customer query per ticket
-        query.options(joinedload(Ticket.customer))
+        query.add_columns(newest_action)
+        .options(joinedload(Ticket.customer))
         .order_by(Ticket.created_at.desc(), Ticket.ticket_id)
         .limit(limit)
         .offset(offset)
     )
-    return {"items": session.scalars(page).all(), "total": total}
+    items = [
+        TicketListItem(**dict(TicketSummary.model_validate(ticket)), action_status=action_status)
+        for ticket, action_status in session.execute(page)
+    ]
+    return TicketList(items=items, total=total or 0)
 
 
 @router.get("/{ticket_id}", response_model=TicketDetail)

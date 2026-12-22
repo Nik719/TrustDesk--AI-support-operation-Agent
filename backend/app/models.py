@@ -1,7 +1,7 @@
 """Tables used so far. Migrations are the source of truth for the schema."""
 
 import uuid
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -203,6 +203,12 @@ class Draft(Base):
     run: Mapped[AgentRun] = relationship(viewonly=True)
 
     @property
+    def ai_written(self) -> bool:
+        """Is this the model's text? A model's reply without a citation is never kept, so a draft
+        without one is a fixed text, even if the model was called."""
+        return self.run.model_name is not None and bool(self.citations)
+
+    @property
     def blocked_actions(self) -> list[dict[str, Any]]:
         return [call for call in self.run.tool_calls if call["decision"] == "blocked"]
 
@@ -303,6 +309,10 @@ class EvalCaseResult(Base):
     actual: Mapped[dict[str, Any]]
 
 
+# No evaluation takes this long. An older one lost its process and will never finish.
+EVAL_STALE_AFTER = timedelta(hours=1)
+
+
 class EvalRun(Base):
     __tablename__ = "runs"
     __table_args__ = {"schema": "eval"}  # noqa: RUF012
@@ -322,3 +332,9 @@ class EvalRun(Base):
     completed_at: Mapped[datetime | None]
 
     results: Mapped[list[EvalCaseResult]] = relationship(order_by=EvalCaseResult.case_id)
+
+    @property
+    def is_active(self) -> bool:
+        """Does this run block a new one? The same rule as in services/evals.py create_run."""
+        started_recently = self.started_at >= datetime.now(UTC) - EVAL_STALE_AFTER
+        return self.status in {"queued", "running"} and started_recently
