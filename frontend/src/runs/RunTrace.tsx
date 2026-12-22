@@ -1,48 +1,39 @@
 import { useQuery } from '@tanstack/react-query'
+import {
+  ArrowLeft,
+  BookOpenText,
+  Cpu,
+  Flag,
+  ScanSearch,
+  ShieldCheck,
+  SlidersHorizontal,
+} from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { api } from '../api/client.ts'
-import { Badge, ErrorMessage, Facts, Loading, type Tone } from '../ui/ui.tsx'
+import { Badge, ErrorMessage, Facts, Timeline, type Event, type Tone } from '../ui/ui.tsx'
 import { formatTime, words } from '../ui/format.ts'
-import { Icon, type IconName } from '../ui/icons.tsx'
 
 const list = (value: unknown) => (Array.isArray(value) ? value.map(String) : [])
+const RESULTS: Record<string, Tone> = { completed: 'ok', failed: 'danger', running: 'neutral' }
 
-function Names({ values, none }: { values: string[]; none: string }): ReactNode {
-  if (values.length === 0) return <p className="muted">{none}</p>
+function Names(props: { values: string[]; none: string; tone?: Tone }): ReactNode {
+  if (props.values.length === 0) return <p className="muted">{props.none}</p>
   return (
-    <p className="badges">
-      {values.map((value) => (
-        <Badge key={value}>{value}</Badge>
+    <div className="row">
+      {props.values.map((value) => (
+        <Badge key={value} tone={props.tone}>
+          {value}
+        </Badge>
       ))}
-    </p>
-  )
-}
-
-function Step(props: { title: string; icon: IconName; tone?: Tone; children: ReactNode }) {
-  return (
-    <li>
-      <span className={`node ${props.tone ?? 'neutral'}`}>
-        <Icon name={props.icon} />
-      </span>
-      <section aria-label={props.title}>
-        <h2>{props.title}</h2>
-        {props.children}
-      </section>
-    </li>
+    </div>
   )
 }
 
 export function RunTrace() {
   const { runId = '' } = useParams()
   const query = useQuery({ queryKey: ['run', runId], queryFn: () => api.run(runId) })
-  if (query.isPending) {
-    return (
-      <div className="page narrow">
-        <Loading label="Loading the trace…" rows={6} />
-      </div>
-    )
-  }
+  if (query.isPending) return <p className="muted hint">Loading the trace…</p>
   if (!query.data) {
     return (
       <div className="page narrow">
@@ -52,75 +43,105 @@ export function RunTrace() {
   }
   const run = query.data
   const checks = run.guardrail_results
-  const overrides = 'model_suspicious' in checks && checks.model_suspicious === true
   const inputFlags = list(checks.input_flags)
   const outputFlags = list(checks.output_flags)
+  const suspicious = checks.model_suspicious === true
   const calls = run.tool_calls as Record<string, string | null>[]
-  const blocked = calls.some((call) => call.decision !== 'allowed')
-  const finished = run.status === 'completed'
+  const result = RESULTS[run.status] ?? 'warn'
+
+  const events: Event[] = [
+    {
+      icon: <ScanSearch size={15} />,
+      tone: inputFlags.length ? 'danger' : 'ok',
+      title: 'Input checks',
+      body: (
+        <Names values={inputFlags.map(words)} tone="danger" none="Nothing suspicious found." />
+      ),
+    },
+    {
+      icon: <BookOpenText size={15} />,
+      title: 'Policies found',
+      body: <Names values={run.retrieved_doc_ids} none="No policy matched." />,
+    },
+    {
+      icon: <Cpu size={15} />,
+      tone: run.model_name ? 'ai' : 'neutral',
+      title: run.model_name ? 'Model' : 'Model not called',
+      body: run.model_name ? (
+        <Facts
+          rows={[
+            ['Model', `${run.model_name} (${run.model_provider})`],
+            ['Prompt', run.prompt_version ?? 'none'],
+            ['Tokens', `${run.input_tokens ?? 0} in, ${run.output_tokens ?? 0} out`],
+          ]}
+        />
+      ) : (
+        <p className="muted">A fixed text was used, so there was nothing to manipulate.</p>
+      ),
+    },
+  ]
+  if (run.run_type === 'draft_reply') {
+    events.push({
+      icon: <SlidersHorizontal size={15} />,
+      tone: calls.some((call) => call.decision === 'blocked') ? 'warn' : 'neutral',
+      title: 'Actions',
+      body:
+        calls.length === 0 ? (
+          <p className="muted">No action was suggested.</p>
+        ) : (
+          calls.map((call) => (
+            <div key={call.tool_name} className="row">
+              <Badge tone={call.decision === 'allowed' ? 'ok' : 'danger'}>
+                {words(call.decision ?? '')}
+              </Badge>
+              {words(call.tool_name ?? '')}
+              {call.code && <span className="muted">Reason: {words(call.code)}</span>}
+            </div>
+          ))
+        ),
+    })
+  }
+  events.push(
+    {
+      icon: <ShieldCheck size={15} />,
+      tone: outputFlags.length || suspicious ? 'warn' : 'ok',
+      title: 'Output checks',
+      body: (
+        <>
+          <Names values={outputFlags.map(words)} tone="warn" none="No problem found." />
+          {suspicious && <p>The model itself marked this ticket as suspicious.</p>}
+        </>
+      ),
+    },
+    {
+      icon: <Flag size={15} />,
+      tone: result,
+      title: 'Result',
+      body: (
+        <div className="row">
+          <Badge tone={result}>{words(run.status)}</Badge>
+          {run.error_code && <span>Error: {run.error_code}</span>}
+          {run.latency_ms !== null && (
+            <span className="muted">after {(run.latency_ms / 1000).toFixed(2)} s</span>
+          )}
+        </div>
+      ),
+    },
+  )
 
   return (
     <div className="page narrow">
-      <Link className="crumb" to={`/tickets/${run.ticket_id}`}>
-        <Icon name="back" /> Back to {run.ticket_id}
-      </Link>
-      <header className="page-head">
-        <div>
-          <h1>{run.run_type === 'triage' ? 'Triage' : 'Draft reply'} trace</h1>
-          <p className="muted">
-            {formatTime(run.created_at)}, run <code>{run.run_id}</code>
-          </p>
-        </div>
-        <Badge tone={finished ? 'ok' : 'warn'}>{words(run.status)}</Badge>
-      </header>
-      <ol className="trace">
-        <Step
-          title="Input checks"
-          icon={inputFlags.length ? 'alert' : 'check'}
-          tone={inputFlags.length ? 'danger' : 'ok'}
-        >
-          <Names values={inputFlags} none="Nothing suspicious found." />
-        </Step>
-        <Step title="Policies found" icon="document">
-          <Names values={run.retrieved_doc_ids} none="No policy matched." />
-        </Step>
-        <Step title="Model" icon="spark" tone={run.model_name ? 'ai' : 'neutral'}>
-          <Facts
-            rows={[
-              ['Model', run.model_name ? `${run.model_provider}, ${run.model_name}` : 'Not called'],
-              ['Prompt version', run.prompt_version ?? 'none'],
-              ['Time', run.latency_ms === null ? 'unknown' : `${run.latency_ms} ms`],
-              ['Tokens', `${run.input_tokens ?? 0} in, ${run.output_tokens ?? 0} out`],
-            ]}
-          />
-        </Step>
-        {run.run_type === 'draft_reply' && (
-          <Step title="Actions" icon={blocked ? 'alert' : 'person'} tone={blocked ? 'warn' : 'neutral'}>
-            {calls.length === 0 && <p className="muted">The AI suggested no action.</p>}
-            {calls.map((call) => (
-              <p key={call.tool_name}>
-                <Badge tone={call.decision === 'allowed' ? 'ok' : 'danger'}>
-                  {words(call.decision ?? '')}
-                </Badge>{' '}
-                {words(call.tool_name ?? '')}
-                {call.code && <span className="muted">, because of {call.code}</span>}
-              </p>
-            ))}
-          </Step>
-        )}
-        <Step
-          title="Output checks"
-          icon={outputFlags.length ? 'alert' : 'check'}
-          tone={outputFlags.length ? 'warn' : 'ok'}
-        >
-          <Names values={outputFlags} none="No problem found." />
-          {overrides && <p>The model itself marked this ticket as suspicious.</p>}
-        </Step>
-        <Step title="Result" icon={finished ? 'check' : 'alert'} tone={finished ? 'ok' : 'warn'}>
-          <p>{words(run.status)}</p>
-          {run.error_code && <p>Error: {run.error_code}</p>}
-        </Step>
-      </ol>
+      <div>
+        <Link className="link" style={{ marginLeft: -10 }} to={`/tickets/${run.ticket_id}`}>
+          <ArrowLeft size={17} aria-hidden /> Back to {run.ticket_id}
+        </Link>
+        <h1>{run.run_type === 'triage' ? 'How the triage was made' : 'How the draft was made'}</h1>
+        <p className="muted">{formatTime(run.created_at)}</p>
+      </div>
+      <section className="panel" aria-label="Trace">
+        <Timeline events={events} />
+      </section>
+      <p className="muted small">Run {run.run_id}</p>
     </div>
   )
 }

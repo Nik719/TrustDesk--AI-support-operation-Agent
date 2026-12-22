@@ -1,14 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft } from 'lucide-react'
 import { Link } from 'react-router'
 import { api } from '../api/client.ts'
-import { Avatar, Badge, Banner, ErrorMessage, Loading } from '../ui/ui.tsx'
+import { Avatar, ErrorMessage, Notice } from '../ui/ui.tsx'
 import { formatTime, words } from '../ui/format.ts'
-import { Icon } from '../ui/icons.tsx'
 import { ActionPanel } from './ActionPanel.tsx'
 import { ContextPanel } from './ContextPanel.tsx'
 import { DraftPanel } from './DraftPanel.tsx'
 import { Progress } from './Progress.tsx'
-import { TICKET_TONES } from './status.ts'
 import { TriagePanel } from './TriagePanel.tsx'
 
 export function TicketWorkspace({ ticketId }: { ticketId: string }) {
@@ -25,52 +24,45 @@ export function TicketWorkspace({ ticketId }: { ticketId: string }) {
   const triage = useMutation({ mutationFn: () => api.triage(ticketId), onSettled: refresh })
   const draft = useMutation({ mutationFn: () => api.draft(ticketId), onSettled: refresh })
 
-  const back = (
-    <Link className="crumb back" to="/tickets">
-      <Icon name="back" /> All tickets
-    </Link>
-  )
+  if (query.isPending) return <p className="muted hint">Loading the ticket…</p>
   if (!query.data) {
     return (
-      <article className="ticket">
-        {back}
-        {query.isPending ? (
-          <Loading label="Loading the ticket…" rows={7} />
-        ) : (
-          <ErrorMessage error={query.error} />
-        )}
-      </article>
+      <div className="hint">
+        <ErrorMessage error={query.error} />
+      </div>
     )
   }
   const ticket = query.data
   const busy = triage.isPending || draft.isPending
 
   return (
-    <>
-      <article className="ticket">
-        {back}
-        {(ticket.input_flags.length > 0 || ticket.latest_draft?.outcome === 'refused') && (
-          <Banner tone="danger">
-            <strong>Unsafe instruction found.</strong> This message tries to change how the AI
-            behaves. No action was taken. Review it yourself.
-          </Banner>
-        )}
-        <header className="ticket-head">
+    <div className="case">
+      <div className="top">
+        <Link className="link back" to="/tickets">
+          <ArrowLeft size={17} aria-hidden /> All tickets
+        </Link>
+        <header>
           <h1>{ticket.subject}</h1>
-          <Badge tone={TICKET_TONES[ticket.status]}>{words(ticket.status)}</Badge>
+          <p className="muted">
+            {ticket.ticket_id} · {words(ticket.channel)} · {formatTime(ticket.created_at)}
+          </p>
         </header>
         <Progress ticket={ticket} />
-        <section className="message" aria-label="Customer message">
+        {(ticket.input_flags.length > 0 || ticket.latest_draft?.outcome === 'refused') && (
+          <Notice tone="danger">
+            <strong>Unsafe instruction found.</strong> This message tries to change how the AI
+            behaves. No action was taken. Review it yourself.
+          </Notice>
+        )}
+      </div>
+      <article className="main">
+        <section className="panel message" aria-label="Customer message">
           <Avatar name={ticket.customer.name} />
           <div>
-            <p className="byline">
-              <strong>{ticket.customer.name}</strong>
-              <small>
-                {ticket.ticket_id}, by {ticket.channel}, {formatTime(ticket.created_at)}
-              </small>
-            </p>
-            <blockquote className="text">{ticket.body}</blockquote>
+            <strong>{ticket.customer.name}</strong>
+            <div className="muted small">wrote on {formatTime(ticket.created_at)}</div>
           </div>
+          <p className="text reading">{ticket.body}</p>
         </section>
         <TriagePanel
           triage={ticket.latest_triage}
@@ -81,7 +73,7 @@ export function TicketWorkspace({ ticketId }: { ticketId: string }) {
         />
         <DraftPanel
           draft={ticket.latest_draft}
-          next={!!ticket.latest_triage}
+          triaged={!!ticket.latest_triage}
           run={() => draft.mutate()}
           running={draft.isPending}
           disabled={busy}
@@ -92,6 +84,6 @@ export function TicketWorkspace({ ticketId }: { ticketId: string }) {
         <ActionPanel ticket={ticket} refresh={refresh} />
         <ContextPanel ticket={ticket} />
       </aside>
-    </>
+    </div>
   )
 }

@@ -2,7 +2,7 @@
 
 TrustDesk helps support teams answer tickets safely. It classifies a ticket, finds the policy that applies, drafts a cited reply and recommends an action. A manager must approve sensitive actions, and every AI decision can be traced.
 
-![Ticket workspace with triage, a cited draft reply and an approved replacement](docs/images/workspace.jpg)
+![Ticket workspace with triage, a cited draft reply and a replacement that waits for a manager](docs/images/workspace.jpg)
 
 **TODO:** link to the demo video.
 

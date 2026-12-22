@@ -17,8 +17,8 @@ Say it in your own words. The quoted lines are only a guide.
 | 0:00 | Ticket list | "TrustDesk helps support teams answer tickets safely. The model proposes, code decides and a human approves." |
 | 0:25 | Open `tkt_9001`. Point at the order and the return window | "The earbuds arrived damaged. The return window is calculated in code from the ticket's date. The model never does this date check." |
 | 0:50 | **Run triage** | "It sets the category, priority and whether a specialist is needed." |
-| 1:10 | **Generate draft**, then open `KB-REFUND-001` under **Policy used** | "The reply cites the policy, and I can read the text it relies on." |
-| 1:40 | **View trace** under the draft | "Every AI run is stored: the documents it found, the action it suggested and the result of the safety checks." |
+| 1:10 | **Generate draft**, then open `KB-REFUND-001` under **Based on** | "The reply cites the policy, and I can read the text it relies on." |
+| 1:40 | **View trace** at the top of the draft | "Every AI run is stored: the documents it found, the action it suggested and the result of the safety checks." |
 | 2:05 | Back to the ticket, **Request approval** | "A replacement costs money, so the AI can't start it. I can ask, but I can't approve my own request." |
 | 2:25 | Manager window: open `tkt_9001`, write a reason, **Approve** | "The database also refuses to run an action without this approval." |
 | 2:50 | Agent window: reload, double-click **Execute** | "I clicked twice, and there is still one replacement order. The idempotency key prevents duplicates." |

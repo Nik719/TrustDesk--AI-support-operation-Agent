@@ -12,8 +12,13 @@ const SHORT = new Intl.DateTimeFormat('en-GB', {
 const DAY = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' })
 
 export const formatTime = (value: string) => TIME.format(new Date(value))
-export const formatShortDay = (value: string) => SHORT.format(new Date(value))
+export const formatShort = (value: string) => SHORT.format(new Date(value))
 export const formatDay = (value: string | null) => (value ? DAY.format(new Date(value)) : 'none')
+
+export const formatMoney = (amount: string, currency: string) =>
+  new Intl.NumberFormat('en-IN', { style: 'currency', currency, minimumFractionDigits: 0 }).format(
+    Number(amount),
+  )
 
 /** "create_replacement_order" becomes "Create replacement order". */
 export function words(value: string) {
@@ -21,8 +26,5 @@ export function words(value: string) {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-/** "Aisha Rao" becomes "AR" and "agent.demo" becomes "AG". */
-export function initials(name: string) {
-  const [first = '', second] = name.trim().split(/\s+/)
-  return (second ? first.charAt(0) + second.charAt(0) : first.slice(0, 2)).toUpperCase()
-}
+/** "usr_manager" becomes "Manager". The API has no names for staff, only IDs. */
+export const staffName = (userId: string) => words(userId.replace(/^usr_/, ''))

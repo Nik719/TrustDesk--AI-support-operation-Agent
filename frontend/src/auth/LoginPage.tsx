@@ -1,15 +1,15 @@
 import { useMutation } from '@tanstack/react-query'
+import { BookOpenText, ChartNoAxesColumn, Check, Headset, UserRoundCheck } from 'lucide-react'
 import { useRef, useState, type FormEvent } from 'react'
 import { Navigate, useLocation } from 'react-router'
-import { AiLabel, Avatar, Badge, Button, ErrorMessage } from '../ui/ui.tsx'
-import { Icon, Logo } from '../ui/icons.tsx'
+import { AiLabel, Badge, Brand, Button, ErrorMessage } from '../ui/ui.tsx'
 import { useAuth } from './useAuth.ts'
 
-const DEMO_USERS = [
-  ['agent.demo', 'Triages, drafts and requests'],
-  ['manager.demo', 'Approves or rejects'],
-  ['admin.demo', 'Runs evaluations'],
-] as const
+const ACCOUNTS = [
+  { name: 'agent.demo', task: 'Triage tickets, draft replies, request actions', icon: Headset },
+  { name: 'manager.demo', task: 'Approve or reject requests', icon: UserRoundCheck },
+  { name: 'admin.demo', task: 'Run the evaluation', icon: ChartNoAxesColumn },
+]
 
 export function LoginPage() {
   const { signedIn, signIn } = useAuth()
@@ -17,8 +17,7 @@ export function LoginPage() {
   const [username, setUsername] = useState('')
   const password = useRef<HTMLInputElement>(null)
   const login = useMutation({
-    mutationFn: (form: FormData) =>
-      signIn(String(form.get('username')), String(form.get('password'))),
+    mutationFn: (form: FormData) => signIn(username, String(form.get('password'))),
   })
   if (signedIn) return <Navigate to={location.state?.from ?? '/tickets'} replace />
 
@@ -30,65 +29,66 @@ export function LoginPage() {
   return (
     <main className="login">
       <section className="pitch">
-        <Logo />
+        <div className="brand">
+          <Brand />
+        </div>
         <div>
-          <h1>AI drafts the reply. Your team makes the call.</h1>
-          <p>Every answer shows the policy behind it, and nothing sensitive runs without approval.</p>
+          <h2>
+            The AI proposes. <span>A person decides.</span>
+          </h2>
+          <p>
+            TrustDesk reads a support ticket, finds the policy that applies and drafts a reply with
+            its source. Nothing sensitive happens without an approval.
+          </p>
           <Example />
         </div>
       </section>
-      <section className="sign-in">
-        <form onSubmit={submit}>
-          <h2>Sign in</h2>
-          <label>
-            Username
-            <input
-              name="username"
-              autoComplete="username"
-              required
-              autoFocus
-              value={username}
-              onChange={(event) => setUsername(event.target.value)}
-            />
-          </label>
-          <label>
-            Password
-            <input
-              ref={password}
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              required
-            />
-          </label>
-          <ErrorMessage error={login.error} />
-          <Button type="submit" busy={login.isPending}>
-            Sign in
-          </Button>
-          <fieldset>
-            <legend>Demo accounts</legend>
-            {DEMO_USERS.map(([name, role]) => (
-              <button
-                key={name}
-                type="button"
-                className="account"
-                aria-pressed={username === name}
-                onClick={() => {
-                  setUsername(name)
-                  password.current?.focus()
-                }}
-              >
-                <Avatar name={name} />
-                <span>
-                  <strong>{name}</strong>
-                  <small>{role}</small>
-                </span>
-              </button>
-            ))}
-            <p className="muted">The password is DEMO_PASSWORD is GTGCfpOx1Zp_ file.</p>
-          </fieldset>
-        </form>
-      </section>
+      <form onSubmit={submit}>
+        <h1>Sign in</h1>
+        <fieldset className="accounts">
+          <legend>Choose a demo account</legend>
+          {ACCOUNTS.map(({ name, task, icon: Icon }) => (
+            <Button
+              key={name}
+              look="secondary"
+              aria-pressed={username === name}
+              onClick={() => {
+                setUsername(name)
+                password.current?.focus()
+              }}
+            >
+              <Icon size={18} aria-hidden />
+              {name}
+              <small>{task}</small>
+            </Button>
+          ))}
+        </fieldset>
+        <label>
+          Username
+          <input
+            name="username"
+            autoComplete="username"
+            required
+            value={username}
+            onChange={(event) => setUsername(event.target.value)}
+          />
+        </label>
+        <label>
+          Password
+          <input
+            ref={password}
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            required
+          />
+        </label>
+        <ErrorMessage error={login.error} />
+        <Button type="submit" busy={login.isPending}>
+          {login.isPending ? 'Signing in…' : 'Sign in'}
+        </Button>
+        <p className="muted small">The password is DEMO_PASSWORD in your .env file.</p>
+      </form>
     </main>
   )
 }
@@ -102,11 +102,11 @@ function Example() {
         <AiLabel />
         <p>I'm sorry they arrived damaged. We can request a replacement for you.</p>
         <Badge>
-          <Icon name="document" /> Refund policy
+          <BookOpenText size={14} /> Refund policy
         </Badge>
       </div>
       <p className="approves">
-        <Icon name="check" /> Approved by a manager
+        <Check size={17} /> Approved by a manager
       </p>
     </div>
   )

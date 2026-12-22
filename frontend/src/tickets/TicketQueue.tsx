@@ -1,18 +1,21 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { Search } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink } from 'react-router'
-import { api } from '../api/client.ts'
-import { Avatar, Badge, ErrorMessage, Loading } from '../ui/ui.tsx'
-import { formatShortDay, words } from '../ui/format.ts'
-import { Icon } from '../ui/icons.tsx'
-import { TICKET_STATUSES, TICKET_TONES } from './status.ts'
+import { api, type Schemas } from '../api/client.ts'
+import { ErrorMessage, Status, type Tone } from '../ui/ui.tsx'
+import { formatShort, words } from '../ui/format.ts'
 
-interface Props {
-  status: string
-  setStatus: (status: string) => void
+const TONES: Record<Schemas['TicketSummary']['status'], Tone> = {
+  open: 'neutral',
+  triaged: 'ai',
+  drafted: 'ai',
+  escalated: 'warn',
+  resolved: 'ok',
 }
 
-export function TicketQueue({ status, setStatus }: Props) {
+export function TicketQueue() {
+  const [status, setStatus] = useState('')
   const [search, setSearch] = useState('')
   const tickets = useQuery({
     queryKey: ['tickets', status],
@@ -26,10 +29,25 @@ export function TicketQueue({ status, setStatus }: Props) {
   )
   return (
     <nav className="queue" aria-label="Ticket list">
-      <div className="queue-tools">
+      <header>
+        <h2>
+          Tickets {tickets.data && <span className="muted">{tickets.data.total}</span>}
+        </h2>
+        <select
+          aria-label="Filter by status"
+          value={status}
+          onChange={(event) => setStatus(event.target.value)}
+        >
+          <option value="">All</option>
+          {Object.keys(TONES).map((name) => (
+            <option key={name} value={name}>
+              {words(name)}
+            </option>
+          ))}
+        </select>
         <label className="search">
-          <span className="hidden">Search tickets</span>
-          <Icon name="search" />
+          <span className="sr-only">Search tickets</span>
+          <Search size={17} aria-hidden />
           <input
             type="search"
             placeholder="Search tickets"
@@ -37,23 +55,11 @@ export function TicketQueue({ status, setStatus }: Props) {
             onChange={(event) => setSearch(event.target.value)}
           />
         </label>
-        <div className="chips" role="group" aria-label="Status">
-          {['', ...TICKET_STATUSES].map((name) => (
-            <button
-              key={name}
-              type="button"
-              aria-pressed={status === name}
-              onClick={() => setStatus(name)}
-            >
-              {name ? words(name) : 'All'}
-            </button>
-          ))}
-        </div>
-      </div>
+      </header>
       <ErrorMessage error={tickets.error} />
-      {tickets.isPending && <Loading label="Loading tickets…" rows={6} />}
+      {tickets.isPending && <p className="muted">Loading tickets…</p>}
       {found?.length === 0 && (
-        <p className="muted empty">
+        <p className="muted">
           {wanted ? 'No ticket matches your search.' : 'No tickets with this status.'}
         </p>
       )}
@@ -61,19 +67,18 @@ export function TicketQueue({ status, setStatus }: Props) {
         {found?.map((ticket) => (
           <li key={ticket.ticket_id}>
             <NavLink to={`/tickets/${ticket.ticket_id}`}>
-              <Avatar name={ticket.customer.name} />
               <span className="line">
                 <span>{ticket.customer.name}</span>
-                <small>{formatShortDay(ticket.created_at)}</small>
+                <span>{formatShort(ticket.created_at)}</span>
               </span>
               <strong>{ticket.subject}</strong>
-              <Badge tone={TICKET_TONES[ticket.status]}>{words(ticket.status)}</Badge>
+              <Status tone={TONES[ticket.status]}>{words(ticket.status)}</Status>
             </NavLink>
           </li>
         ))}
       </ul>
       {tickets.data && tickets.data.total > tickets.data.items.length && (
-        <p className="muted empty">
+        <p className="muted">
           Showing the newest {tickets.data.items.length} of {tickets.data.total}.
         </p>
       )}

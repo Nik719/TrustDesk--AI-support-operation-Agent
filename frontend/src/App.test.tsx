@@ -59,3 +59,15 @@ test('a rejected token leads to the login page and is removed', async () => {
   expect(await screen.findByRole('button', { name: 'Sign in' })).toBeTruthy()
   expect(tokenStore.get()).toBeNull()
 })
+
+test('search filters the ticket list by subject, customer or ticket number', async () => {
+  tokenStore.set('token-1')
+  start('/tickets')
+  expect(await screen.findByText('Broken earbuds')).toBeTruthy()
+  const search = screen.getByLabelText('Search tickets')
+  fireEvent.change(search, { target: { value: ' ASHA ' } })
+  expect(screen.getByText('Broken earbuds')).toBeTruthy()
+  fireEvent.change(search, { target: { value: 'coupon' } })
+  expect(screen.queryByText('Broken earbuds')).toBeNull()
+  expect(screen.getByText('No ticket matches your search.')).toBeTruthy()
+})

@@ -1,32 +1,25 @@
 import { useMutation } from '@tanstack/react-query'
+import { Check, CircleCheck, Send, X } from 'lucide-react'
 import { useId, useState } from 'react'
 import { api, type Schemas } from '../api/client.ts'
 import { useUser } from '../auth/useAuth.ts'
-import { Badge, Button, ErrorMessage, Facts, Panel, type Tone } from '../ui/ui.tsx'
-import { formatTime, words } from '../ui/format.ts'
-import { Icon, type IconName } from '../ui/icons.tsx'
+import { Button, ErrorMessage, Facts, Notice, Panel, Timeline, type Event } from '../ui/ui.tsx'
+import { formatTime, staffName, words } from '../ui/format.ts'
 
 type Action = Schemas['ActionOut']
 type Ticket = Schemas['TicketDetail']
 type Refresh = () => Promise<unknown>
 
-const STATUS: Record<Action['status'], [string, Tone]> = {
-  requested: ['Ready to execute', 'info'],
-  approval_required: ['Needs approval', 'warn'],
-  approved: ['Approved', 'info'],
-  rejected: ['Rejected', 'danger'],
-  executed: ['Done', 'ok'],
-  failed: ['Failed', 'danger'],
-  cancelled: ['Cancelled', 'neutral'],
-}
-
 /** Requesting, approving and executing are three separate steps, and a person starts each one. */
 export function ActionPanel({ ticket, refresh }: { ticket: Ticket; refresh: Refresh }) {
   const recommended = ticket.latest_draft?.recommended_actions ?? []
   const [current, ...older] = ticket.actions
-  const [label, tone] = current ? STATUS[current.status] : []
+  // The panel stands out while the case waits for a click here.
+  const needsSomebody = current
+    ? ['approval_required', 'approved', 'requested'].includes(current.status)
+    : recommended.some((action) => action.executable)
   return (
-    <Panel title="Action" aside={label && <Badge tone={tone}>{label}</Badge>}>
+    <Panel title="Action" next={needsSomebody}>
       {current ? (
         <CurrentAction ticket={ticket} action={current} refresh={refresh} />
       ) : (
@@ -67,6 +60,7 @@ function CurrentAction({ ticket, action, refresh }: ActionProps) {
       return (
         <>
           <Request ticket={ticket} action={action} />
+          <Trail action={action} />
           <Review action={action} refresh={refresh} />
         </>
       )
@@ -75,20 +69,15 @@ function CurrentAction({ ticket, action, refresh }: ActionProps) {
       return (
         <>
           <Request ticket={ticket} action={action} />
+          <Trail action={action} />
           <Execute action={action} refresh={refresh} />
         </>
       )
     case 'executed':
       return (
         <>
-          <div className="outcome">
-            <Icon name="check" />
-            <span>
-              Replacement created
-              <strong>{String(action.result?.replacement_id ?? 'unknown')}</strong>
-            </span>
-          </div>
           <Request ticket={ticket} action={action} />
+          <Trail action={action} />
         </>
       )
     case 'rejected':
@@ -96,8 +85,10 @@ function CurrentAction({ ticket, action, refresh }: ActionProps) {
     case 'cancelled':
       return (
         <>
-          <p>Nothing was changed.</p>
-          <History action={action} />
+          <Notice tone="warn">
+            <strong>{words(action.status)}.</strong> Nothing was changed.
+          </Notice>
+          <Trail action={action} />
           {again}
         </>
       )
@@ -117,14 +108,20 @@ function Recommendations(props: {
   }
   if (props.recommended.length === 0) return <p className="muted">No action is recommended.</p>
   return props.recommended.map((action) => (
-    <div key={action.tool_name} className="recommendation">
-      <p className="muted small">Suggested</p>
-      <h3>{words(action.tool_name)}</h3>
-      <p className="text">{action.reason}</p>
+    <div key={action.tool_name} className="stack">
+      <div>
+        <p className="muted small">Suggested</p>
+        <h3>{words(action.tool_name)}</h3>
+        {!action.executable && <p className="text">{action.reason}</p>}
+      </div>
       {action.executable ? (
         <RequestForm ticket={props.ticket} suggestion={action} refresh={props.refresh} />
       ) : (
-        <p className="muted">TrustDesk can't run this. Do it in your own support system.</p>
+        <p className="muted">
+          {action.tool_name === 'escalate_to_human'
+            ? 'Pass it to a specialist in your own support system.'
+            : "TrustDesk can't run this. Do it in your own support system."}
+        </p>
       )}
     </div>
   ))
@@ -155,6 +152,7 @@ function RequestForm(props: {
   })
   return (
     <form
+      className="stack"
       onSubmit={(event) => {
         event.preventDefault()
         request.mutate()
@@ -191,6 +189,7 @@ function RequestForm(props: {
       </label>
       <ErrorMessage error={request.error} />
       <Button type="submit" busy={request.isPending}>
+        <Send size={16} aria-hidden />
         {suggestion.requires_human_approval ? 'Request approval' : 'Request action'}
       </Button>
     </form>
@@ -200,61 +199,69 @@ function RequestForm(props: {
 /** The request exactly as the server stored it, because that is what gets approved. */
 function Request({ ticket, action }: { ticket: Ticket; action: Action }) {
   const sku = String(action.payload.sku)
-  const name = ticket.order?.items.find((item) => item.sku === sku)?.name
+  const item = ticket.order?.items.find((candidate) => candidate.sku === sku)
   return (
-    <>
+    <div className="stack">
       <h3>{words(action.tool_name)}</h3>
       <Facts
         rows={[
-          ['Item', name ? `${name} (${sku})` : sku],
+          ['Item', item?.name ?? sku],
+          ['Item code', sku],
           ['Order', String(action.payload.order_id)],
-          ['Reason', String(action.payload.reason)],
           ['Risk', words(action.risk_level)],
         ]}
       />
-      <History action={action} />
+    </div>
+  )
+}
+
+/** Who did what, when and why. */
+function Trail({ action }: { action: Action }) {
+  const { approval, result } = action
+  const events: Event[] = [
+    {
+      icon: <Send size={14} />,
+      title: `Requested by ${staffName(action.requested_by)}`,
+      body: <Reason time={action.created_at} text={String(action.payload.reason)} />,
+    },
+  ]
+  if (approval) {
+    const approved = approval.decision === 'approved'
+    events.push({
+      icon: approved ? <Check size={15} /> : <X size={15} />,
+      tone: approved ? 'ok' : 'danger',
+      title: `${words(approval.decision)} by ${staffName(approval.reviewer_id)}`,
+      body: <Reason time={approval.created_at} text={approval.reason} />,
+    })
+  }
+  if (action.status === 'executed') {
+    events.push({
+      icon: <CircleCheck size={15} />,
+      tone: 'ok',
+      title: 'Replacement created',
+      body: (
+        <>
+          <strong>{String(result?.replacement_id ?? 'unknown')}</strong>
+          {action.executed_at && (
+            <p className="muted small">{formatTime(action.executed_at)}</p>
+          )}
+        </>
+      ),
+    })
+  }
+  return (
+    <div className="divided">
+      <Timeline events={events} />
+    </div>
+  )
+}
+
+function Reason({ time, text }: { time: string; text: string }) {
+  return (
+    <>
+      <p className="text">{text}</p>
+      <p className="muted small">{formatTime(time)}</p>
     </>
-  )
-}
-
-/** Who did what, and when. */
-function History({ action }: { action: Action }) {
-  const { approval } = action
-  return (
-    <ol className="history">
-      <Event icon="person" title="Requested" by={action.requested_by} at={action.created_at} />
-      {approval && (
-        <Event
-          icon={approval.decision === 'approved' ? 'check' : 'cross'}
-          title={words(approval.decision)}
-          by={approval.reviewer_id}
-          at={approval.created_at}
-        >
-          {approval.reason}
-        </Event>
-      )}
-      {action.executed_at && <Event icon="check" title="Executed" at={action.executed_at} />}
-    </ol>
-  )
-}
-
-function Event(props: {
-  icon: IconName
-  title: string
-  by?: string
-  at: string
-  children?: string
-}) {
-  return (
-    <li>
-      <Icon name={props.icon} />
-      <span>
-        <strong>{props.title}</strong>
-        {props.by && ` by ${props.by}`}
-        {props.children && <q className="text">{props.children}</q>}
-        <small>{formatTime(props.at)}</small>
-      </span>
-    </li>
   )
 }
 
@@ -266,20 +273,13 @@ function Review({ action, refresh }: { action: Action; refresh: Refresh }) {
     mutationFn: (decision: 'approve' | 'reject') => api.decide(action.action_id, decision, reason),
     onSettled: refresh,
   })
-  if (user?.role !== 'support_manager') {
-    return (
-      <p className="waiting">
-        <Icon name="clock" />
-        <span>Waiting for a manager.</span>
-      </p>
-    )
-  }
+  if (user?.role !== 'support_manager') return <Notice tone="warn">Waiting for a manager.</Notice>
   if (user.user_id === action.requested_by) {
-    return <p className="muted">You requested this, so another manager must review it.</p>
+    return <Notice tone="warn">You requested this, so another manager must review it.</Notice>
   }
   const tooShort = reason.trim().length < 3
   return (
-    <div className="review">
+    <div className="stack">
       <label>
         Your reason
         <textarea
@@ -290,21 +290,21 @@ function Review({ action, refresh }: { action: Action; refresh: Refresh }) {
           onChange={(event) => setReason(event.target.value)}
         />
       </label>
-      <p id={hintId} className="muted">
-        Required, for both decisions.
+      <p id={hintId} className="muted small">
+        Required, whether you approve or reject.
       </p>
       <ErrorMessage error={decide.error} />
-      <div className="buttons">
+      <div className="row">
         <Button busy={decide.isPending} disabled={tooShort} onClick={() => decide.mutate('approve')}>
-          Approve
+          <Check size={17} aria-hidden /> Approve
         </Button>
         <Button
-          look="danger"
+          look="secondary"
           busy={decide.isPending}
           disabled={tooShort}
           onClick={() => decide.mutate('reject')}
         >
-          Reject
+          <X size={17} aria-hidden /> Reject
         </Button>
       </div>
     </div>
